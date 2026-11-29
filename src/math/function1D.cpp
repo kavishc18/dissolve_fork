@@ -443,6 +443,34 @@ const std::map<Functions1D::Form, Function1DDefinition> &functions1D()
                                          return 1.0;
                                      return 3.0 * (sin(arg) - arg * cos(arg)) / (arg * arg * arg);
                                  });
+
+        /*
+         * Gaussian bead form factor
+         *
+         * Parameters:
+         * INPUT  0 = sigma (bead radius)
+         *
+         * MuSSIC's own Gaussian coarse-grained bead form factor
+         * (bead_size.F: FF(i,j) = exp(-0.5*(Q*0.51*sigma)**2)). This is
+         * deliberately a separate Form from the existing Functions1D::Gaussian
+         * (which is parameterised by FWHM, for broadening/convolution use, and
+         * uses a different internal convention) rather than reusing it with a
+         * converted parameter - conflating two functions that happen to share
+         * a common name but use different parameter conventions is exactly
+         * the Lorch0 naming-collision mistake already found once in this
+         * project (docs/ai-port/DECISION_LOG.md #15); this Form exists
+         * specifically to avoid repeating it. x is taken to be Q.
+         *
+         *          (     -1                        )
+         * f(x) = exp ( ----- * (x * 0.51 * sigma)**2 )
+         *          (     2                          )
+         */
+        functions[Functions1D::Form::GaussianBeadFormFactor] =
+            Function1DDefinition({"sigma"}, [](double x, double omega, const std::vector<double> &params)
+                                 {
+                                     auto arg = x * 0.51 * params[0];
+                                     return exp(-0.5 * arg * arg);
+                                 });
     }
 
     return functions;
@@ -464,7 +492,8 @@ EnumOptions<Functions1D::Form> Functions1D::forms()
                                            {Functions1D::Form::Harmonic, "Harmonic", 1},
                                            {Functions1D::Form::Coulombic, "Coulombic", 2},
                                            {Functions1D::Form::ShiftedCoulomb, "ShiftedCoulomb", 3},
-                                           {Functions1D::Form::UniformSphere, "UniformSphere", 1}});
+                                           {Functions1D::Form::UniformSphere, "UniformSphere", 1},
+                                           {Functions1D::Form::GaussianBeadFormFactor, "GaussianBeadFormFactor", 1}});
 }
 
 // Return parameters for specified form

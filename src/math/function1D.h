@@ -91,7 +91,8 @@ class Functions1D
         Harmonic,
         Coulombic,
         ShiftedCoulomb,
-        UniformSphere
+        UniformSphere,
+        GaussianBeadFormFactor
     };
     // Return enum options for form
     static EnumOptions<Form> forms();

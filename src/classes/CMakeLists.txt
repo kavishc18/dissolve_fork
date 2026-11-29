@@ -37,6 +37,7 @@ add_library(
   empiricalFormula.cpp
   fullPairIterator.cpp
   isotopeData.cpp
+  isotopeSample.cpp
   isotopologue.cpp
   isotopologues.cpp
   isotopologueSet.cpp

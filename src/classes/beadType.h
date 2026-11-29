@@ -7,9 +7,13 @@
 #include "math/function1D.h"
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
+
+// Forward Declarations
+class IsotopeSample;
 
 // BeadType Definition
 //
@@ -77,6 +81,12 @@ class BeadType
     void setEffectiveScatteringLength(double b);
     // Return the current effective scattering length (fm)
     double effectiveScatteringLength() const;
+    // Compute (but do not store) the effective scattering length for an arbitrary per-atom-type
+    // lookup, without touching effectiveScatteringLength_. Exists so isotope-mixing calculations
+    // (see IsotopeSample/BeadWeights::applyIsotopeSample, Slice 8) can evaluate the bead's effective
+    // length under several different per-sample scattering-length "flavours" (MuSSIC's temp/temp1/
+    // temp2, neutronsq_cg.F:165-192) without permanently overwriting the bead's own baseline value.
+    double effectiveScatteringLengthFor(const std::function<double(const std::shared_ptr<AtomType> &)> &boundCoherentFn) const;
 
     private:
     // Self/single-bead scattering weight: effectiveScatteringLength^2 - sum_i(count_i * b_i^2),
@@ -99,8 +109,30 @@ class BeadType
     void setSelfScatteringWeight(double w);
     // Return the current self/single-bead scattering weight
     double selfScatteringWeight() const;
+    // Compute (but do not store) the self/single-bead scattering weight for an arbitrary
+    // per-atom-type lookup, without touching selfScatteringWeight_ - see
+    // effectiveScatteringLengthFor() above for why this exists.
+    double selfScatteringWeightFor(const std::function<double(const std::shared_ptr<AtomType> &)> &boundCoherentFn) const;
+    // Return the bead's single constituent atom type that has a partial (0,1) isotope-mixing
+    // fraction in the supplied sample and is not flagged exchangeable, if any - mirrors MuSSIC's
+    // mix_flag/mix_int derivation (neutronsq_cg.F:199-222) exactly, including its "last matching
+    // component wins" behaviour if more than one component were to qualify (a bead with two
+    // different partially-mixed non-exchangeable atom types is not something MuSSIC itself handles
+    // correctly either - see docs/ai-port/DECISION_LOG.md Slice 8 entry).
+    std::optional<std::shared_ptr<AtomType>> findMixedComponent(const IsotopeSample &sample) const;
+    // Return whether any constituent atom type is flagged exchangeable in the supplied sample
+    // (MuSSIC's ex_cg(sample,beadtype), initialize_cg.F:317-325 - a simple OR over components)
+    bool hasExchangeableComponent(const IsotopeSample &sample) const;
+    // Return the bead-level isotope fraction for the supplied sample (MuSSIC's
+    // isotope_cg(sample,beadtype), initialize_cg.F:317-331): the isotope fraction of the last
+    // constituent component found with a nonzero isotope fraction, or 0.0 if none. Deliberately
+    // replicates MuSSIC's own "last matching component wins" behaviour rather than erroring on a
+    // bead with more than one isotope-touched component - see findMixedComponent() above.
+    double isotopeCg(const IsotopeSample &sample) const;
     // Return total number of constituent atoms in one bead (sum of component counts)
     int totalAtomCount() const;
+    // Return the number of constituent atoms of the given atom type in one bead (0 if absent)
+    int countOf(const std::shared_ptr<AtomType> &atomType) const;
 
     /*
      * Physical Size / Form Factor
@@ -126,4 +158,57 @@ class BeadType
     // damping"; a point bead must not attenuate scattering at all, i.e. factor 1, matching
     // MuSSIC's no_FF: FF(i,j)=1, bead_size.F).
     double formFactorAt(double q) const;
+
+    /*
+     * Radius Derivation
+     *
+     * MuSSIC supports four ways to determine a bead's radius (bead_size.F, see
+     * docs/ai-port/MUSIC_NOTES.md section 1 and docs/ai-port/DECISION_LOG.md Slice 6 entry):
+     * (1) a direct user-specified value (setRadius(), already supported since Slice 1);
+     * (2) an "unbonded" heuristic (0.2 Angstroms x atoms-per-bead) with no documented physical
+     *     justification found anywhere in MuSSIC's own documentation - implemented here for
+     *     capability parity, not because it's known to be physically sound;
+     * (3) the RMS deviation of constituent atoms from the bead's own centre, averaged over every
+     *     bead instance and trajectory frame (MuSSIC's "compare_CG_atomistic" mode,
+     *     cg_mapping.F:252-285) - confirmed correctly implemented in MuSSIC's own source, so this
+     *     one is validatable against real MuSSIC output;
+     * (4) half the average bonded bead-bead distance, for beads that are bonded to another bead
+     *     type - MuSSIC's own implementation of this is a confirmed, never-populated-accumulator
+     *     bug (docs/ai-port/MUSIC_NOTES.md discrepancy D2), so there is no working MuSSIC
+     *     reference output to validate a ported version against; this implements the clearly
+     *     intended physics instead of replicating the bug, and that difference is deliberate, not
+     *     an oversight (docs/ai-port/DECISION_LOG.md).
+     *
+     * (3) and (4) require per-frame sample accumulation (they're trajectory statistics, not a
+     * fixed composition-derived property like effectiveScatteringLength()), so unlike (1)/(2) they
+     * are not single-call computations - something that processes trajectory frames (e.g.
+     * CGGRModule) must call accumulateRmsdSample()/accumulateBondSample() once per instance per
+     * frame, then finaliseRmsdRadius()/finaliseBondedRadius() once accumulation is complete.
+     */
+    public:
+    // Set radius via MuSSIC's undocumented "unbonded" heuristic (0.2 Angstroms x atom count)
+    void setRadiusFromUnbondedHeuristic();
+
+    private:
+    // Running accumulators for RMSD-derived radius
+    double rmsdSum_{0.0};
+    int rmsdCount_{0};
+    // Running accumulators for bonded-average-derived radius
+    double bondDistanceSum_{0.0};
+    int bondDistanceCount_{0};
+
+    public:
+    // Accumulate one RMS-deviation sample (one bead instance, one frame) towards the RMSD-derived
+    // radius
+    void accumulateRmsdSample(double rms);
+    // Set radius_ from the mean of all accumulated RMSD samples so far
+    void finaliseRmsdRadius();
+    // Return number of RMSD samples accumulated so far
+    int rmsdSampleCount() const;
+    // Accumulate one bonded bead-bead distance sample towards the bonded-average-derived radius
+    void accumulateBondSample(double distance);
+    // Set radius_ to half the mean of all accumulated bond-distance samples so far
+    void finaliseBondedRadius();
+    // Return number of bond-distance samples accumulated so far
+    int bondSampleCount() const;
 };

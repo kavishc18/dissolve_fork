@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Team Dissolve and contributors
 
 #include "classes/beadType.h"
+#include "classes/isotopeSample.h"
 
 BeadType::BeadType(std::string_view name) : name_(name) {}
 
@@ -31,9 +32,7 @@ const std::vector<BeadType::AtomTypeCount> &BeadType::components() const { retur
 double
 BeadType::calculateEffectiveScatteringLength(const std::function<double(const std::shared_ptr<AtomType> &)> &boundCoherentFn)
 {
-    effectiveScatteringLength_ = 0.0;
-    for (auto &component : components_)
-        effectiveScatteringLength_ += component.count * boundCoherentFn(component.atomType);
+    effectiveScatteringLength_ = effectiveScatteringLengthFor(boundCoherentFn);
     return effectiveScatteringLength_;
 }
 
@@ -41,7 +40,27 @@ void BeadType::setEffectiveScatteringLength(double b) { effectiveScatteringLengt
 
 double BeadType::effectiveScatteringLength() const { return effectiveScatteringLength_; }
 
+double
+BeadType::effectiveScatteringLengthFor(const std::function<double(const std::shared_ptr<AtomType> &)> &boundCoherentFn) const
+{
+    auto sumB = 0.0;
+    for (auto &component : components_)
+        sumB += component.count * boundCoherentFn(component.atomType);
+    return sumB;
+}
+
 double BeadType::calculateSelfScatteringWeight(const std::function<double(const std::shared_ptr<AtomType> &)> &boundCoherentFn)
+{
+    selfScatteringWeight_ = selfScatteringWeightFor(boundCoherentFn);
+    return selfScatteringWeight_;
+}
+
+void BeadType::setSelfScatteringWeight(double w) { selfScatteringWeight_ = w; }
+
+double BeadType::selfScatteringWeight() const { return selfScatteringWeight_; }
+
+double
+BeadType::selfScatteringWeightFor(const std::function<double(const std::shared_ptr<AtomType> &)> &boundCoherentFn) const
 {
     auto sumB = 0.0, sumBSquared = 0.0;
     for (auto &component : components_)
@@ -50,13 +69,40 @@ double BeadType::calculateSelfScatteringWeight(const std::function<double(const 
         sumB += component.count * b;
         sumBSquared += component.count * b * b;
     }
-    selfScatteringWeight_ = sumB * sumB - sumBSquared;
-    return selfScatteringWeight_;
+    return sumB * sumB - sumBSquared;
 }
 
-void BeadType::setSelfScatteringWeight(double w) { selfScatteringWeight_ = w; }
+std::optional<std::shared_ptr<AtomType>> BeadType::findMixedComponent(const IsotopeSample &sample) const
+{
+    std::optional<std::shared_ptr<AtomType>> found;
+    for (auto &component : components_)
+    {
+        auto isotope = sample.isotopeFraction(component.atomType);
+        if (isotope > 0.0 && isotope < 1.0 && !sample.isExchangeable(component.atomType))
+            found = component.atomType;
+    }
+    return found;
+}
 
-double BeadType::selfScatteringWeight() const { return selfScatteringWeight_; }
+bool BeadType::hasExchangeableComponent(const IsotopeSample &sample) const
+{
+    for (auto &component : components_)
+        if (sample.isExchangeable(component.atomType))
+            return true;
+    return false;
+}
+
+double BeadType::isotopeCg(const IsotopeSample &sample) const
+{
+    auto found = 0.0;
+    for (auto &component : components_)
+    {
+        auto isotope = sample.isotopeFraction(component.atomType);
+        if (isotope > 0.0)
+            found = isotope;
+    }
+    return found;
+}
 
 int BeadType::totalAtomCount() const
 {
@@ -64,6 +110,14 @@ int BeadType::totalAtomCount() const
     for (auto &component : components_)
         total += component.count;
     return total;
+}
+
+int BeadType::countOf(const std::shared_ptr<AtomType> &atomType) const
+{
+    for (auto &component : components_)
+        if (component.atomType == atomType)
+            return component.count;
+    return 0;
 }
 
 /*
@@ -84,3 +138,37 @@ double BeadType::formFactorAt(double q) const
         return 1.0;
     return Function1DWrapper(formFactor_, {radius_}).y(q);
 }
+
+/*
+ * Radius Derivation
+ */
+
+void BeadType::setRadiusFromUnbondedHeuristic() { radius_ = totalAtomCount() * 0.2; }
+
+void BeadType::accumulateRmsdSample(double rms)
+{
+    rmsdSum_ += rms;
+    ++rmsdCount_;
+}
+
+void BeadType::finaliseRmsdRadius()
+{
+    if (rmsdCount_ > 0)
+        radius_ = rmsdSum_ / rmsdCount_;
+}
+
+int BeadType::rmsdSampleCount() const { return rmsdCount_; }
+
+void BeadType::accumulateBondSample(double distance)
+{
+    bondDistanceSum_ += distance;
+    ++bondDistanceCount_;
+}
+
+void BeadType::finaliseBondedRadius()
+{
+    if (bondDistanceCount_ > 0)
+        radius_ = 0.5 * bondDistanceSum_ / bondDistanceCount_;
+}
+
+int BeadType::bondSampleCount() const { return bondDistanceCount_; }

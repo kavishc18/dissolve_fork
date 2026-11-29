@@ -4,11 +4,16 @@
 #pragma once
 
 #include "classes/beadType.h"
-#include "templates/array2D.h"
+#include <functional>
 #include <memory>
 #include <string>
 #include <utility>
 #include <vector>
+
+// Forward Declarations
+class IsotopeSample;
+
+#include "templates/array2D.h"
 
 // BeadWeights
 //
@@ -62,4 +67,73 @@ class BeadWeights
     double weight(int i, int j) const;
     // Return full weights matrix
     const Array2D<double> &weights() const;
+
+    /*
+     * Isotope Mixing (Slice 8)
+     *
+     * Recomputes each bead type's effective scattering length and self-scattering weight for the
+     * supplied isotope sample (isotope-mixing fractions + exchangeable-atom pooling,
+     * neutronsq_cg.F:59-366 - see docs/ai-port/MUSIC_NOTES.md/DECISION_LOG.md Slice 8 entry), then
+     * recalculates the pair-weighting matrix from the newly-recomputed effective lengths. Mutates
+     * the constituent BeadType objects' effectiveScatteringLength_/selfScatteringWeight_ directly
+     * (overwriting whatever calculateEffectiveScatteringLength()/calculateSelfScatteringWeight()
+     * previously computed) rather than keeping a separate per-sample snapshot - callers that need
+     * more than one sample's results simultaneously should reconstruct fresh BeadType/BeadWeights
+     * per sample, matching how every other slice's tests already set bead types up from scratch.
+     *
+     * This does NOT compute the intramolecular (bound-pair) weighting adjustment MuSSIC's
+     * intra_weight/deut_flag/iso_fraction system applies (neutronsq_cg.F:406-533) - that requires
+     * per-Species population/composition context this class doesn't have, and is handled
+     * separately (see BeadIntramolecularWeights, Slice 9).
+     */
+    public:
+    // Recalculate effective scattering lengths, self-scattering weights, and pair weights for the
+    // given isotope sample. beadTypePopulations must be aligned with the order bead types were
+    // added via addBeadType() (same convention as CGGRModule's/BeadPartialSet's population
+    // vectors). rawScatteringLength must return each AtomType's un-substituted bound coherent
+    // scattering length, in the same units/convention used to originally construct the bead types.
+    void applyIsotopeSample(const IsotopeSample &sample, const std::vector<int> &beadTypePopulations,
+                            const std::function<double(const std::shared_ptr<AtomType> &)> &rawScatteringLength);
+
+    /*
+     * Intramolecular Isotope Mixing (Slice 9)
+     *
+     * MuSSIC weights intramolecular (bound-pair) bead-bead terms completely separately from
+     * unbound/total pair terms whenever a Species carries a partially (not fully) isotope-labelled
+     * bead: rather than independently mixing every atom instance, it treats the Species population
+     * as a binary mixture of wholly-"natural" and wholly-"labelled" molecules
+     * (iso_fraction/deut_flag, initialize_cg.F:308-379, neutronsq_cg.F:406-533) - see
+     * docs/ai-port/DECISION_LOG.md Slice 9 entry. When no Species in the system has such a
+     * partially-labelled bead, this reduces exactly to the same temp(i)*temp(j) product already
+     * used for unbound pairs (confirmed directly from source) - which is why
+     * intramolecularWeights_ defaults to a copy of weights_ in calculateWeights()/
+     * applyIsotopeSample() and every pre-Slice-9 test continues to pass unchanged without calling
+     * anything below.
+     */
+    public:
+    // One Species' bead composition, for intramolecular-weighting purposes: the sequence of bead
+    // types (by index into this BeadWeights' own bead-type list, in the same order as
+    // addBeadType()) making up one molecule of this species, and how many molecules of it are
+    // present (MuSSIC's model_type(i,.) and nmol(i), respectively)
+    struct SpeciesBeadSequence
+    {
+        std::vector<int> beadTypeIndices;
+        int population{0};
+    };
+
+    // Recalculate the intramolecular (bound-pair) weighting matrix for the given isotope sample.
+    // Must be called AFTER applyIsotopeSample() for the SAME sample - uses each bead type's
+    // already-recomputed effectiveScatteringLength() as MuSSIC's blended/pooled temp(i).
+    void applyIntramolecularIsotopeSample(const IsotopeSample &sample, const std::vector<SpeciesBeadSequence> &species,
+                                          const std::function<double(const std::shared_ptr<AtomType> &)> &rawScatteringLength);
+    // Return intramolecular (bound-pair) weighting for bead types i and j (ci*cj*(2-dij) already
+    // baked in, same convention as weight())
+    double intramolecularWeight(int i, int j) const;
+    // Return full intramolecular weights matrix
+    const Array2D<double> &intramolecularWeights() const;
+
+    private:
+    // Intramolecular (bound-pair) weighting matrix - defaults to a copy of weights_ (see class
+    // comment above) until applyIntramolecularIsotopeSample() overrides it
+    Array2D<double> intramolecularWeights_;
 };

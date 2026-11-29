@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 Team Dissolve and contributors
 
+#include "classes/beadType.h"
 #include "modules/cgGR/cgGR.h"
 #include "tests/testData.h"
 #include <gtest/gtest.h>
+#include <map>
+#include <memory>
 
 namespace UnitTest
 {
@@ -45,6 +48,43 @@ TEST_F(CGGRModuleTest, DimerGas)
     EXPECT_TRUE(systemTest.checkData1D(
         "CGGR01//Bulk//OriginalGR//BA-BB//Bound",
         {"cg-port/CG-unweighted-BA-BB.gr", Data1DImportFileFormat::Data1DImportFormat::XY, 1, 3}, 1.0e-6));
+}
+
+// Slice 6 - bonded-average-derived bead radius. MuSSIC's own implementation of this feature is a
+// confirmed, never-populated-accumulator bug (the Fortran `sigma`/`sigma_cnt` variables it's meant
+// to update are never touched anywhere in MuSSIC's 22 source files - see MUSIC_NOTES.md D2), so
+// there is no real MuSSIC output to validate this path against. Instead, this test hand-verifies
+// the ported implementation against an independently-computed expected value: the BA/BB dimer
+// trajectory (cg_dimer_gas.xyz, reused from DimerGas above) has exactly one bond per molecule
+// (XA-XB in the species definition), connecting the BA and BB sites directly (they are single-atom
+// sites on those two bonded atoms) - so the bead-bead distance accumulated for every one of the
+// 200 molecules x 3 frames = 600 samples is just the atomistic bond length read straight from the
+// trajectory file. A standalone Python script (not part of the build) computed the
+// minimum-image-aware mean of those 600 distances directly from the trajectory file: 2.9999999967
+// (consistent with the "~3.0" harmonic bond equilibrium length noted in DimerGas above, floating
+// -point noise from trajectory generation aside) - giving an expected radius of 0.5*mean =
+// 1.4999999983573602 for *both* BA and BB (there is only one bond type in this dimer, so both
+// bead types accumulate the same set of distances).
+TEST_F(CGGRModuleTest, BondedRadius)
+{
+    ASSERT_NO_THROW_VERBOSE(systemTest.setUp("dissolve/input/cgGR-dimerGas.txt"));
+
+    auto ba = std::make_shared<BeadType>("BA");
+    auto bb = std::make_shared<BeadType>("BB");
+
+    auto *cggrModule = systemTest.getModule<CGGRModule>("CGGR01");
+    cggrModule->setBondedRadiusTargets({{"BA", ba}, {"BB", bb}});
+
+    ASSERT_TRUE(systemTest.dissolve().iterate(3));
+
+    EXPECT_EQ(ba->bondSampleCount(), 600);
+    EXPECT_EQ(bb->bondSampleCount(), 600);
+
+    ba->finaliseBondedRadius();
+    bb->finaliseBondedRadius();
+
+    EXPECT_TRUE(DissolveSystemTest::checkDouble("BA bonded radius", ba->radius(), 1.4999999983573602, 1.0e-9));
+    EXPECT_TRUE(DissolveSystemTest::checkDouble("BB bonded radius", bb->radius(), 1.4999999983573602, 1.0e-9));
 }
 
 } // namespace UnitTest

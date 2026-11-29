@@ -10,8 +10,10 @@
 #include "classes/speciesSite.h"
 #include "main/dissolve.h"
 #include "module/context.h"
+#include "classes/species.h"
 #include "modules/cgGR/cgGR.h"
 #include "templates/algorithms.h"
+#include <algorithm>
 #include <map>
 
 // Run main processing
@@ -115,6 +117,88 @@ Module::ExecutionResult CGGRModule::process(ModuleContext &moduleContext)
             }
         }
     }
+    // RMSD-derived radius accumulation (opt-in, see cgGR.h / BeadType "Radius Derivation"):
+    // for each site whose bead type is a target, measure the RMS deviation of its constituent
+    // atoms from the already-computed (unweighted-centroid) site origin, mirroring MuSSIC's
+    // cg_mapping.F:252-285 exactly, including its single-atom fallback (rms = 0.5 before the
+    // sqrt, i.e. a fixed non-zero floor rather than a trivially-zero self-deviation).
+    if (!rmsdRadiusTargets_.empty())
+    {
+        for (std::size_t i = 0; i < nSites; ++i)
+        {
+            auto targetIt = rmsdRadiusTargets_.find(beadTypeNames[siteTypeIndex[i]]);
+            if (targetIt == rmsdRadiusTargets_.end())
+                continue;
+
+            const auto &originIndices = siteObjects[i]->parent()->staticOriginAtomIndices();
+            if (originIndices.size() <= 1)
+            {
+                targetIt->second->accumulateRmsdSample(std::sqrt(0.5));
+                continue;
+            }
+
+            auto molecule = siteObjects[i]->molecule();
+            auto meanSquaredDeviation = 0.0;
+            for (auto atomIndex : originIndices)
+            {
+                auto *atom = molecule->atom(atomIndex);
+                meanSquaredDeviation += box->minimumVector(siteObjects[i]->origin(), atom->r()).magnitudeSq();
+            }
+            meanSquaredDeviation /= originIndices.size();
+            targetIt->second->accumulateRmsdSample(std::sqrt(meanSquaredDeviation));
+        }
+    }
+
+    // Bonded-average-derived radius accumulation (opt-in, see cgGR.h / BeadType "Radius
+    // Derivation"): for every pair of sites within the same molecule whose defining SpeciesSites
+    // share an actual SpeciesBond between any of their constituent atoms, accumulate the
+    // bead-centre-to-bead-centre distance into both bead types' accumulators. Unlike the RMSD
+    // path above, MuSSIC's own implementation of this feature is a confirmed, never-populated-
+    // accumulator bug (MUSIC_NOTES.md D2) - this implements the clearly intended physics instead,
+    // so there is no real MuSSIC output to validate this specific path against.
+    if (!bondedRadiusTargets_.empty())
+    {
+        auto sitesAreBonded = [](const SpeciesSite *a, const SpeciesSite *b)
+        {
+            const auto &aIndices = a->staticOriginAtomIndices();
+            const auto &bIndices = b->staticOriginAtomIndices();
+            for (const auto &bond : a->parent()->bonds())
+            {
+                auto aHasEndpoint = std::find(aIndices.begin(), aIndices.end(), bond.indexI()) != aIndices.end() ||
+                                    std::find(aIndices.begin(), aIndices.end(), bond.indexJ()) != aIndices.end();
+                auto bHasEndpoint = std::find(bIndices.begin(), bIndices.end(), bond.indexI()) != bIndices.end() ||
+                                    std::find(bIndices.begin(), bIndices.end(), bond.indexJ()) != bIndices.end();
+                if (aHasEndpoint && bHasEndpoint)
+                    return true;
+            }
+            return false;
+        };
+
+        // Group site indices by molecule
+        std::map<const Molecule *, std::vector<std::size_t>> sitesByMolecule;
+        for (std::size_t i = 0; i < nSites; ++i)
+            sitesByMolecule[siteObjects[i]->molecule().get()].push_back(i);
+
+        for (auto &[molecule, indices] : sitesByMolecule)
+            for (std::size_t a = 0; a < indices.size(); ++a)
+                for (std::size_t b = a + 1; b < indices.size(); ++b)
+                {
+                    auto i = indices[a], j = indices[b];
+                    if (siteTypeIndex[i] == siteTypeIndex[j])
+                        continue;
+                    if (!sitesAreBonded(siteObjects[i]->parent(), siteObjects[j]->parent()))
+                        continue;
+
+                    auto distance = box->minimumDistance(siteObjects[i]->origin(), siteObjects[j]->origin());
+                    auto targetI = bondedRadiusTargets_.find(beadTypeNames[siteTypeIndex[i]]);
+                    if (targetI != bondedRadiusTargets_.end())
+                        targetI->second->accumulateBondSample(distance);
+                    auto targetJ = bondedRadiusTargets_.find(beadTypeNames[siteTypeIndex[j]]);
+                    if (targetJ != bondedRadiusTargets_.end())
+                        targetJ->second->accumulateBondSample(distance);
+                }
+    }
+
     beadPartials.incrementFrameCount();
 
     // Derive unbound histograms as full - bound (mirrors GRModule's approach)

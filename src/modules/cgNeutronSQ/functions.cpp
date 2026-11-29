@@ -31,12 +31,18 @@ bool CGNeutronSQModule::calculateWeightedSQ(const BeadPartialSet &unweightedsq, 
     }
 
     // Weighted bead-bead pair partials: apply BeadWeights::weight(i,j) (already c_i*c_j*b_i*b_j*
-    // (2-delta_ij)-weighted) and the product of the two bead types' form factors, normalised by
-    // the average number of atoms per bead (MuSSIC's avg_noa_bead - stands in for Soper's N_A)
+    // (2-delta_ij)-weighted) to unbound (intermolecular) partials, and the SEPARATE
+    // intramolecularWeight(i,j) to bound (intramolecular) partials - these are identical unless an
+    // isotope sample with per-Species population-split mixing has been applied (Slice 9; see
+    // BeadWeights::applyIntramolecularIsotopeSample()), in which case MuSSIC genuinely weights the
+    // two differently (neutronsq_cg.F:632-636). Both are also multiplied by the product of the two
+    // bead types' form factors, normalised by the average number of atoms per bead (MuSSIC's
+    // avg_noa_bead - stands in for Soper's N_A).
     for (auto i = 0; i < nTypes; ++i)
         for (auto j = i; j < nTypes; ++j)
         {
-            auto weight = beadWeights.weight(i, j);
+            auto unboundWeight = beadWeights.weight(i, j);
+            auto boundWeight = beadWeights.intramolecularWeight(i, j);
 
             weightedsq.boundPartial(i, j).copyArrays(unweightedsq.boundPartial(i, j));
             weightedsq.unboundPartial(i, j).copyArrays(unweightedsq.unboundPartial(i, j));
@@ -44,9 +50,9 @@ bool CGNeutronSQModule::calculateWeightedSQ(const BeadPartialSet &unweightedsq, 
 
             for (auto q = 0; q < nQ; ++q)
             {
-                auto factor = weight * formFactor[i][q] * formFactor[j][q] / avgNoaBead;
-                weightedsq.boundPartial(i, j).value(q) *= factor;
-                weightedsq.unboundPartial(i, j).value(q) *= factor;
+                auto ffProduct = formFactor[i][q] * formFactor[j][q] / avgNoaBead;
+                weightedsq.boundPartial(i, j).value(q) *= boundWeight * ffProduct;
+                weightedsq.unboundPartial(i, j).value(q) *= unboundWeight * ffProduct;
                 weightedsq.partial(i, j).value(q) = weightedsq.boundPartial(i, j).value(q) + weightedsq.unboundPartial(i, j).value(q);
             }
         }

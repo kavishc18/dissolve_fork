@@ -101,4 +101,21 @@ TEST_F(Function1DTest, UniformSphere)
     EXPECT_NEAR(f.y(qZero), 0.0, 1.0e-6);
 }
 
+// Hand-computed against MuSSIC's exact Gaussian bead form factor formula
+// (bead_size.F: FF = exp(-0.5*(Q*0.51*sigma)**2)), confirmed by reading the
+// source directly (docs/ai-port/DECISION_LOG.md Slice 6 entry) - deliberately
+// a separate Form from Functions1D::Gaussian, which uses an incompatible
+// FWHM-based parameterisation (see function1D.cpp comment).
+TEST_F(Function1DTest, GaussianBeadFormFactor)
+{
+    Function1DWrapper f(Functions1D::Form::GaussianBeadFormFactor, {2.5});
+
+    EXPECT_NEAR(f.y(0.0), 1.0, 1.0e-10);
+
+    // Hand-computed at Q = 0.3, sigma = 2.5
+    const auto arg = 0.3 * 0.51 * 2.5;
+    const auto expected = exp(-0.5 * arg * arg);
+    EXPECT_NEAR(f.y(0.3), expected, 1.0e-10);
+}
+
 } // namespace UnitTest

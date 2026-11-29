@@ -25,3 +25,15 @@ CGGRModule::CGGRModule() : Module(ModuleTypes::CGGR)
 
 // Return target configuration
 Configuration *CGGRModule::targetConfiguration() const { return targetConfiguration_; }
+
+// Set bead types that should accumulate RMSD-derived radius samples each frame processed
+void CGGRModule::setRmsdRadiusTargets(std::map<std::string, std::shared_ptr<BeadType>> targets)
+{
+    rmsdRadiusTargets_ = std::move(targets);
+}
+
+// Set bead types that should accumulate bonded-average-derived radius samples each frame processed
+void CGGRModule::setBondedRadiusTargets(std::map<std::string, std::shared_ptr<BeadType>> targets)
+{
+    bondedRadiusTargets_ = std::move(targets);
+}

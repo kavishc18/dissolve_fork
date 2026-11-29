@@ -4,8 +4,12 @@
 #pragma once
 
 #include "classes/beadPartialSet.h"
+#include "classes/beadType.h"
 #include "module/module.h"
+#include <map>
+#include <memory>
 #include <optional>
+#include <string>
 #include <vector>
 
 // Forward Declarations
@@ -49,6 +53,31 @@ class CGGRModule : public Module
     public:
     // Return target configuration
     Configuration *targetConfiguration() const;
+
+    /*
+     * Radius Derivation (Slice 6 - see BeadType's "Radius Derivation" section for context)
+     *
+     * Both of these are opt-in, programmatic-only setup steps (same scope cut as BeadWeights -
+     * no input-file keyword wiring yet, see docs/ai-port/DECISION_LOG.md). Accumulation happens
+     * incrementally, once per frame processed, alongside the normal g(r) binning; the supplied
+     * BeadType objects' radius_ is only authoritative once finalised by the caller (e.g. after
+     * the last iteration) via BeadType::finaliseRmsdRadius()/finaliseBondedRadius() - reading
+     * radius()/formFactorAt() mid-run reflects a still-converging estimate, not a wrong one (the
+     * accumulator only ever adds samples, so it converges monotonically towards the same answer
+     * MuSSIC's own single-pass-then-finalise approach would give after the same frames).
+     */
+    private:
+    // Bead types (by name) to accumulate RMSD-derived radius samples into, if set
+    std::map<std::string, std::shared_ptr<BeadType>> rmsdRadiusTargets_;
+    // Bead types (by name) to accumulate bonded-average-derived radius samples into, if set
+    std::map<std::string, std::shared_ptr<BeadType>> bondedRadiusTargets_;
+
+    public:
+    // Set bead types that should accumulate RMSD-derived radius samples each frame processed
+    void setRmsdRadiusTargets(std::map<std::string, std::shared_ptr<BeadType>> targets);
+    // Set bead types that should accumulate bonded-average-derived radius samples each frame
+    // processed
+    void setBondedRadiusTargets(std::map<std::string, std::shared_ptr<BeadType>> targets);
 
     /*
      * Processing

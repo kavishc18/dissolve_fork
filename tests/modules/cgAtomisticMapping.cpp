@@ -3,6 +3,7 @@
 
 #include "classes/atomType.h"
 #include "classes/beadWeights.h"
+#include "modules/cgGR/cgGR.h"
 #include "modules/cgNeutronSQ/cgNeutronSQ.h"
 #include "tests/testData.h"
 #include <gtest/gtest.h>
@@ -98,6 +99,90 @@ TEST_F(CGAtomisticMappingTest, DimerGasFromAtoms)
         "CGNeutronSQ01//WeightedSQ//Total",
         {"cg-port/atomistic_mapping/H-CG-weighted-total.sq", Data1DImportFileFormat::Data1DImportFormat::XY, 1, 2}, 4.0e-3,
         Error::ErrorType::RMSEError));
+}
+
+// Slice 6 - bead physical model completeness: Gaussian form factor + RMSD-derived bead radius
+// (MuSSIC's "compare_CG_atomistic" radius-override behaviour - see BeadType's "Radius
+// Derivation" section and cg_mapping.F:252-285). Reuses the same trajectory/Species/Site setup
+// as DimerGasFromAtoms above, but against a dedicated MuSSIC reference run with
+// form_factor: Gaussian (tests/music-reference/cg_atomistic_mapping_gaussian/), where
+// run_type: compare_CG_atomistic means MuSSIC derives BA/BB's radii from the trajectory itself
+// rather than using the bead_radius values given in model.dat.
+//
+// Architectural note: CGGRModule accumulates RMSD samples incrementally, once per frame, as a
+// side effect of its normal g(r) binning; the radius is only authoritative once finalised
+// (BeadType::finaliseRmsdRadius()) after the full trajectory has been processed. CGNeutronSQ01's
+// own automatic in-loop processing above necessarily sees a still-converging (on the first
+// iteration, default/zero) radius, since nothing in the module chain itself knows to call
+// finalise*Radius() mid-run. This mirrors MuSSIC's own two-pass architecture (process the whole
+// trajectory, derive bead sizes, *then* weight) - so after iterate() completes, finalise the
+// radii by hand and re-run the weighting step once more directly, rather than relying on the
+// (necessarily stale) WeightedSQ already stored under CGNeutronSQ01.
+TEST_F(CGAtomisticMappingTest, GaussianFormFactorWithRmsdRadius)
+{
+    ASSERT_NO_THROW_VERBOSE(systemTest.setUp("dissolve/input/cgAtomisticMapping.txt"));
+
+    auto at1 = std::make_shared<AtomType>();
+    at1->setName("AT1");
+    auto at2 = std::make_shared<AtomType>();
+    at2->setName("AT2");
+    const std::map<AtomType *, double> boundCoherent = {{at1.get(), 0.5}, {at2.get(), 0.3}};
+    auto lookup = [&](const std::shared_ptr<AtomType> &atomType) { return boundCoherent.at(atomType.get()); };
+
+    auto ba = std::make_shared<BeadType>("BA");
+    ba->addComponent(at1, 3);
+    ba->calculateEffectiveScatteringLength(lookup);
+    ba->calculateSelfScatteringWeight(lookup);
+    ba->setFormFactor(Functions1D::Form::GaussianBeadFormFactor);
+
+    auto bb = std::make_shared<BeadType>("BB");
+    bb->addComponent(at1, 2);
+    bb->addComponent(at2, 4);
+    bb->calculateEffectiveScatteringLength(lookup);
+    bb->calculateSelfScatteringWeight(lookup);
+    bb->setFormFactor(Functions1D::Form::GaussianBeadFormFactor);
+
+    BeadWeights weights;
+    weights.addBeadType(ba, 0.5);
+    weights.addBeadType(bb, 0.5);
+    weights.calculateWeights();
+
+    auto *cggrModule = systemTest.getModule<CGGRModule>("CGGR01");
+    cggrModule->setRmsdRadiusTargets({{"BA", ba}, {"BB", bb}});
+
+    auto *cgNeutronSQModule = systemTest.getModule<CGNeutronSQModule>("CGNeutronSQ01");
+    cgNeutronSQModule->setBeadWeights(weights);
+
+    ASSERT_TRUE(systemTest.dissolve().iterate(3));
+
+    // All 3 frames should have contributed an RMSD sample to each bead type
+    EXPECT_EQ(ba->rmsdSampleCount(), 600);
+    EXPECT_EQ(bb->rmsdSampleCount(), 600);
+    ba->finaliseRmsdRadius();
+    bb->finaliseRmsdRadius();
+
+    // Cross-check against the real MuSSIC-derived RMSD radii for this exact trajectory (see
+    // tests/music-reference/cg_atomistic_mapping_gaussian/out.log).
+    EXPECT_TRUE(DissolveSystemTest::checkDouble("BA RMSD radius", ba->radius(), 0.23690901094873121, 1.0e-6));
+    EXPECT_TRUE(DissolveSystemTest::checkDouble("BB RMSD radius", bb->radius(), 0.27404582633945135, 1.0e-6));
+
+    // Re-run the weighting step by hand now that both bead types have their final radii, reusing
+    // the already-converged unweighted S(Q) accumulated by CGSQ01 over all 3 frames.
+    auto &processingData = systemTest.dissolve().processingModuleData();
+    const auto &unweightedsq = processingData.value<BeadPartialSet>("UnweightedSQ", "CGSQ01");
+
+    BeadPartialSet weightedsq;
+    weightedsq.setUpPartials(unweightedsq.beadTypeNames());
+    ASSERT_TRUE(CGNeutronSQModule::calculateWeightedSQ(unweightedsq, weightedsq, weights));
+
+    Data1D reference;
+    Data1DImportFileFormat referenceFormat("cg-port/atomistic_mapping_gaussian/H-CG-weighted-total.sq",
+                                           Data1DImportFileFormat::Data1DImportFormat::XY, 1, 2);
+    ASSERT_TRUE(referenceFormat.fileExists());
+    ASSERT_TRUE(referenceFormat.importData(reference));
+
+    EXPECT_TRUE(DissolveSystemTest::checkData1D(weightedsq.total(), "CGNeutronSQ (manual re-weight)//Total", reference,
+                                                referenceFormat.filename(), 4.0e-3, Error::ErrorType::RMSEError));
 }
 
 } // namespace UnitTest

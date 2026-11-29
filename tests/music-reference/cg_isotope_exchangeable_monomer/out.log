@@ -1,0 +1,44 @@
+ box dimensions:   40.000000000000000        40.000000000000000        40.000000000000000     
+ number of species                    1
+ number of molecules of each species
+                  200
+ size of the molecule of each species
+                    1
+ number of CG bead types:                    1
+ label of the bead types
+ 1         BA        
+ number of beads per molecule
+                    1                    1
+ raidus of the bead types
+   2.0000000000000000     
+                    0
+ number of atoms types per CG bead
+                    2
+  atom type and the number of those atoms in          the bead
+                    1   2.0000000000000000     
+                    2   1.0000000000000000     
+ *****Started F_CG(Q) calculation using CG trajectory
+  sequence of the beads in the molecule
+ intra flag
+ BA        BA                            1
+ deuteration flag
+ bead radius for  BA        is   2.0000000000000000     
+   1.0000000000000000      c(i)                    1
+ scattering lengths
+                    1  0.43333333333333335       0.50000000000000000     
+                    2  0.43333333333333335       0.30000000000000004     
+ INTRA_WEIGHT matrix
+                    1                    1                    1   1.6900000000000004     
+ INTER_WEIGHT matrix
+                    1                    1                    1   1.6900000000000002     
+ scattering lengths
+                    1  0.48903333333333338       0.50000000000000000     
+                    2  0.48903333333333338       0.30000000000000004     
+ INTRA_WEIGHT matrix
+                    2                    1                    1   2.1523824100000000     
+ INTER_WEIGHT matrix
+                    2                    1                    1   2.1523824100000004     
+ calculation of F_CG(Q) on CG trajectory completed
+ *****calculation of F_CG(Q) on CG trajectory         completed*******
+     initial set up time   0.110000E-03seconds   0.305556E-07hrs
+     running time   0.700602    seconds   0.194612E-03hrs
