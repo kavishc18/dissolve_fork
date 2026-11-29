@@ -103,4 +103,29 @@ TEST_F(CGNeutronSQModuleTest, DimerGasKeywordWired)
         Error::ErrorType::RMSEError));
 }
 
+// Closes R7 (docs/ai-port/MIGRATION_DESIGN.md) - MuSSIC's "Lorch0" window (sinefFt.F) is NOT the
+// same function as Dissolve's own pre-existing Lorch0 despite the shared name: MuSSIC's version
+// uses sin(x*sigma)/(x*sigma) with sigma COUPLED to the broadening step's own FWHM
+// (sigma = fwhm/(2*sqrt(2*ln2))), not a length scale derived from the data's x-range. Every other
+// test in this port deliberately uses broadening:none/windowfn:none specifically to avoid this
+// mismatch and isolate other formulae - this is the one test that turns both on together,
+// validating the new WindowFunction::Form::CGLorch0 (src/math/windowFunction.h/.cpp,
+// src/modules/cgSQ/process.cpp) against real MuSSIC output for the first time in this port.
+//
+// Uses tests/music-reference/cg_dimer_gas/ - MuSSIC's own FIRST reference run generated for this
+// port (Phase 2), with form_factor: Gaussian, broadening: OmegaDependentGaussian, FWHM: 0.1,
+// windowfn: Lorch0 - its weighted total F_CG(Q) was archived from the start but never validated
+// against until now, precisely because of this gap.
+TEST_F(CGNeutronSQModuleTest, DimerGasWindowed)
+{
+    ASSERT_NO_THROW_VERBOSE(systemTest.setUp("dissolve/input/cgNeutronSQ-dimerGasWindowed.txt"));
+
+    ASSERT_TRUE(systemTest.dissolve().iterate(3));
+
+    EXPECT_TRUE(systemTest.checkData1D(
+        "CGNeutronSQ01//WeightedSQ//Total",
+        {"cg-port/H-CG-weighted-total-windowed.sq", Data1DImportFileFormat::Data1DImportFormat::XY, 1, 2}, 5.0e-3,
+        Error::ErrorType::RMSEError));
+}
+
 } // namespace UnitTest

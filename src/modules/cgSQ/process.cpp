@@ -7,6 +7,7 @@
 #include "module/context.h"
 #include "modules/cgGR/cgGR.h"
 #include "modules/cgSQ/cgSQ.h"
+#include <cmath>
 
 // Set target data
 void CGSQModule::setTargets(const std::vector<std::unique_ptr<Configuration>> &configurations,
@@ -61,8 +62,27 @@ Module::ExecutionResult CGSQModule::process(ModuleContext &moduleContext)
         return ExecutionResult::NotExecuted;
     }
 
-    if (!CGSQModule::calculateUnweightedSQ(unweightedgr, unweightedsq, qMin_, qDelta_, qMax_, rho,
-                                           WindowFunction(windowFunction_), qBroadening_))
+    WindowFunction windowFunction(windowFunction_);
+    if (windowFunction_ == WindowFunction::Form::CGLorch0)
+    {
+        // MuSSIC's "Lorch0" window shares a coupled parameter with the broadening step (sigma =
+        // fwhm/(2*sqrt(2*ln2)), the same value used internally by Functions1D::Form::
+        // OmegaDependentGaussian) - see WindowFunction::Form::CGLorch0's own comment
+        if (qBroadening_.form() != Functions1D::Form::OmegaDependentGaussian)
+        {
+            Messenger::error(
+                "CGSQ: WindowFunction 'CGLorch0' requires Broadening to be 'OmegaDependentGaussian' (to supply the "
+                "coupled FWHM parameter), but it is currently set to '{}'.\n",
+                Functions1D::forms().keyword(qBroadening_.form()));
+            return ExecutionResult::Failed;
+        }
+
+        auto fwhm = qBroadening_.parameters()[0];
+        windowFunction.setSigma(fwhm / (2.0 * sqrt(2.0 * log(2.0))));
+    }
+
+    if (!CGSQModule::calculateUnweightedSQ(unweightedgr, unweightedsq, qMin_, qDelta_, qMax_, rho, windowFunction,
+                                           qBroadening_))
         return ExecutionResult::Failed;
 
     unweightedsq.setFingerprint(currentFingerprint);

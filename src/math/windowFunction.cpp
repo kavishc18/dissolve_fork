@@ -16,7 +16,8 @@ EnumOptions<WindowFunction::Form> WindowFunction::forms()
                                                                 {Form::Lanczos, "Lanczos"},
                                                                 {Form::Nuttall, "Nuttall"},
                                                                 {Form::Sine, "Sine"},
-                                                                {Form::Lorch0, "Lorch0"}});
+                                                                {Form::Lorch0, "Lorch0"},
+                                                                {Form::CGLorch0, "CGLorch0"}});
 }
 
 /*
@@ -39,6 +40,9 @@ bool WindowFunction::set(LineParser &parser, int startArg)
 
 // Return functional form
 WindowFunction::Form WindowFunction::form() const { return form_; }
+
+// Set sigma (length scale) for Form::CGLorch0
+void WindowFunction::setSigma(double sigma) { sigma_ = sigma; }
 
 // Set-up function for specified data
 bool WindowFunction::setUp(const Data1D &data)
@@ -83,6 +87,18 @@ double WindowFunction::y(double x, double omega) const
              *          x * delta0
              */
             return sin(x * (PI / xMax_)) / (x * (PI / xMax_));
+        case (Form::CGLorch0):
+            /*
+             * MuSSIC's "Lorch0" (sinefFt.F) - same sinc-function SHAPE as Lorch0 above, but with
+             * sigma coupled to the broadening step's own FWHM rather than derived from xMax_ - see
+             * this Form's own enum comment. sigma_ must have been set explicitly via setSigma()
+             * before this is called.
+             *
+             *        sin(x * sigma)
+             * f(x) = --------------
+             *           x * sigma
+             */
+            return sin(x * sigma_) / (x * sigma_);
         default:
             Messenger::exception("Window function enumeration {} not implemented.\n", (int)form_);
     }
