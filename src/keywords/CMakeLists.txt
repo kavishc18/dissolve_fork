@@ -2,6 +2,7 @@ add_library(
   keywords
   atomTypeVector.cpp
   base.cpp
+  beadTypeVector.cpp
   bool.cpp
   configuration.cpp
   configurationVector.cpp
@@ -37,6 +38,7 @@ add_library(
   weightedModuleVector.cpp
   atomTypeVector.h
   base.h
+  beadTypeVector.h
   bool.h
   configuration.h
   configurationVector.h

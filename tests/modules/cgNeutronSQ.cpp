@@ -82,4 +82,25 @@ TEST_F(CGNeutronSQModuleTest, DimerGasNoFF)
         Error::ErrorType::RMSEError));
 }
 
+// Input-file keyword wiring - the SAME system/validation target as DimerGasNoFF above, but with
+// ZERO programmatic C++ setup: no BeadType/BeadWeights objects constructed by hand anywhere, no
+// setBeadWeights() call. Bead composition/scattering lengths are defined entirely via CGGR01's
+// BeadType keyword in the input file itself (tests/data/dissolve/input/
+// cgNeutronSQ-dimerGasKeywordWired.txt), and CGNeutronSQModule auto-builds its BeadWeights from
+// CGGR01's bead types plus the actual simulated populations (see
+// docs/ai-port/DECISION_LOG.md keyword-wiring entry and src/modules/cgNeutronSQ/process.cpp). If
+// keyword wiring produces the same bead composition/scattering lengths as DimerGasNoFF's manually-
+// constructed objects, this must match the same real MuSSIC reference output to the same precision.
+TEST_F(CGNeutronSQModuleTest, DimerGasKeywordWired)
+{
+    ASSERT_NO_THROW_VERBOSE(systemTest.setUp("dissolve/input/cgNeutronSQ-dimerGasKeywordWired.txt"));
+
+    ASSERT_TRUE(systemTest.dissolve().iterate(3));
+
+    EXPECT_TRUE(systemTest.checkData1D(
+        "CGNeutronSQ01//WeightedSQ//Total",
+        {"cg-port/noff_clean/H-CG-weighted-total.sq", Data1DImportFileFormat::Data1DImportFormat::XY, 1, 2}, 5.0e-3,
+        Error::ErrorType::RMSEError));
+}
+
 } // namespace UnitTest

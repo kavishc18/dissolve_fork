@@ -49,10 +49,18 @@ class CGGRModule : public Module
     double binWidth_{0.025};
     // Maximum r to calculate g(r) out to, unless left unset (then half-cell range is used)
     std::optional<double> requestedRange_;
+    // Bead type definitions (composition, scattering length, radius, form factor) - optional
+    // input-file-driven alternative to constructing BeadType objects programmatically (see
+    // keywords/beadTypeVector.h for the exact syntax and its documented scope cuts relative to the
+    // full programmatic API). CGSQModule/CGNeutronSQModule access these via beadTypes(), rather
+    // than each needing their own copy or keyword.
+    std::vector<std::shared_ptr<BeadType>> beadTypes_;
 
     public:
     // Return target configuration
     Configuration *targetConfiguration() const;
+    // Return bead type definitions (empty if not defined via the BeadTypes keyword)
+    const std::vector<std::shared_ptr<BeadType>> &beadTypes() const;
 
     /*
      * Radius Derivation (Slice 6 - see BeadType's "Radius Derivation" section for context)
