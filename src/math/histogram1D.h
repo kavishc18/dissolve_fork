@@ -48,6 +48,11 @@ class Histogram1D
     public:
     // Initialise with specified bin range
     void initialise(double minimum, double maximum, double binWidth);
+    // Extend the upper bound of the histogram, preserving existing bin counts and appending new
+    // (zero) bins - does nothing if newMaximum does not exceed the current maximum. Used for
+    // bead-bead histograms under a growing-box (MuSSIC NPT-equivalent) trajectory, where the range
+    // established on the first frame may need to grow on a later frame - see BeadPartialSet.
+    void extend(double newMaximum);
     // Zero histogram bins
     void zeroBins();
     // Set up supplied axis

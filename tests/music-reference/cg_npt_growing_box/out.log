@@ -1,0 +1,35 @@
+ box dimensions:   20.000000000000000        20.000000000000000        20.000000000000000     
+ number of species                    1
+ number of molecules of each species
+                  150
+ size of the molecule of each species
+                    1
+ number of CG bead types:                    1
+ label of the bead types
+ 1         BA        
+ number of beads per molecule
+                    1                    1
+ raidus of the bead types
+   2.0000000000000000     
+                    0
+ number of atoms types per CG bead
+                    1
+  atom type and the number of those atoms in          the bead
+                    1   1.0000000000000000     
+ *****Started F_CG(Q) calculation using CG trajectory
+  sequence of the beads in the molecule
+ intra flag
+ BA        BA                            1
+ deuteration flag
+ bead radius for  BA        is   2.0000000000000000     
+   1.0000000000000000      c(i)                    1
+ scattering lengths
+                    1  0.50000000000000000       0.50000000000000000     
+ INTRA_WEIGHT matrix
+                    1                    1                    1  0.25000000000000000     
+ INTER_WEIGHT matrix
+                    1                    1                    1  0.25000000000000000     
+ calculation of F_CG(Q) on CG trajectory completed
+ *****calculation of F_CG(Q) on CG trajectory         completed*******
+     initial set up time   0.285000E-03seconds   0.791667E-07hrs
+     running time    1.42756    seconds   0.396543E-03hrs

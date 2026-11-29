@@ -1,0 +1,20 @@
+num_species
+1
+nmol_species
+150
+size_per_species
+1
+num_CGbead_types
+1
+label_bead
+1       BA
+beads_per_molecule
+1
+bead_radius
+2.0
+bead_connectivity
+0
+num_atom_types_CGbead
+1
+1     1
+endinput

@@ -82,6 +82,12 @@ Module::ExecutionResult CGGRModule::process(ModuleContext &moduleContext)
     auto beadTypesChanged = beadPartials.beadTypeNames() != beadTypeNames;
     if (status == GenericItem::ItemStatus::Created || beadTypesChanged)
         beadPartials.setUp(beadTypeNames, rdfRange, binWidth_);
+    else
+        // Grow the histogram range if this frame's box is larger than any seen so far (MuSSIC's
+        // NPT-equivalent "ensemble: NPT" behaviour, where the bead-bead cutoff is re-derived from
+        // the box every frame - rdtraj_cg.F:63-89). A no-op on every frame once the box stops
+        // growing, including the common fixed-box case - see BeadPartialSet::growRange().
+        beadPartials.growRange(rdfRange);
 
     // Has this frame already been accumulated? (mirrors GRModule's fingerprint-based up-to-date check,
     // but here the fingerprint marks the last *accumulated* frame, not a reset point - see class
@@ -93,9 +99,13 @@ Module::ExecutionResult CGGRModule::process(ModuleContext &moduleContext)
         return ExecutionResult::NotExecuted;
     }
 
-    // Bin all bead-bead pairs for this frame directly into the running (cross-frame) histograms.
-    // Deliberate scope cut (see cgGR.h / DECISION_LOG.md): simple double loop only, no cell-list
-    // acceleration - bead counts are expected to be far smaller than atom counts.
+    // Zero the per-frame scratch histograms ready for this frame's pairs (see BeadPartialSet class
+    // comment on why density normalisation now happens per-frame, not once at the end)
+    beadPartials.zeroFrameHistograms();
+
+    // Bin all bead-bead pairs for this frame. Deliberate scope cut (see cgGR.h / DECISION_LOG.md):
+    // simple double loop only, no cell-list acceleration - bead counts are expected to be far
+    // smaller than atom counts.
     const auto nSites = siteObjects.size();
     for (std::size_t i = 0; i < nSites; ++i)
     {
@@ -201,17 +211,15 @@ Module::ExecutionResult CGGRModule::process(ModuleContext &moduleContext)
 
     beadPartials.incrementFrameCount();
 
-    // Derive unbound histograms as full - bound (mirrors GRModule's approach)
+    // Fold this frame's raw counts into the persistent density-normalised accumulators, using THIS
+    // frame's own box volume/populations (MuSSIC's rdf_cg.F:427-434) - this is what makes a
+    // genuinely changing box (NPT) normalise correctly, unlike applying a single final-frame volume
+    // to the whole cross-frame sum. Also derives the unbound accumulator as full-bound internally.
     auto nTypes = static_cast<int>(beadTypeNames.size());
-    for (auto i = 0; i < nTypes; ++i)
-        for (auto j = i; j < nTypes; ++j)
-        {
-            beadPartials.unboundHistogram(i, j) = beadPartials.fullHistogram(i, j);
-            beadPartials.unboundHistogram(i, j).add(beadPartials.boundHistogram(i, j), -1);
-        }
+    beadPartials.foldFrameIntoAccumulators(box->volume(), beadTypePopulations);
 
     // Normalise into g(r) using all frames accumulated so far
-    beadPartials.formPartials(box->volume(), beadTypePopulations);
+    beadPartials.formPartials(beadTypePopulations);
 
     std::vector<double> beadTypeFractions(nTypes);
     auto totalSites = static_cast<double>(nSites);

@@ -18,11 +18,23 @@
 // dependency on AtomTypeMix doesn't fit.
 //
 // Unlike PartialSet (which recomputes a fresh single-frame snapshot each time and relies on a
-// separate historical-averaging step for multi-frame statistics), BeadPartialSet accumulates raw
-// histogram bin counts across every frame it is given before normalising once - this mirrors
-// MuSSIC's own normalisation approach (divide by total frame count once at the end,
-// form_partial.F) rather than Dissolve's GRModule scheme of averaging N independently-normalised
-// snapshots. This is a deliberate, logged difference, not an oversight (DECISION_LOG.md).
+// separate historical-averaging step for multi-frame statistics), BeadPartialSet accumulates
+// DENSITY-NORMALISED histogram contributions across every frame it is given before applying the
+// remaining (shell-volume/frame-count) normalisation once - this mirrors MuSSIC's own approach
+// (rdf_cg.F:427-434 folds each frame's raw counts into a persistent running sum using THAT frame's
+// own bead-type populations/box volume, then form_partial_cg.F applies shell-volume and frame-count
+// division once at the end) rather than Dissolve's GRModule scheme of averaging N independently-
+// normalised snapshots. This is a deliberate, logged difference, not an oversight (DECISION_LOG.md).
+//
+// Per-frame (not once-at-the-end) density normalisation matters whenever the box volume can change
+// between frames (MuSSIC's "ensemble: NPT" - see DECISION_LOG.md NPT entry): fullHistograms_/
+// boundHistograms_/unboundHistograms_ hold ONLY the current frame's raw bin counts (zeroed every
+// frame by zeroFrameHistograms()), and foldFrameIntoAccumulators() folds that frame's counts into
+// the persistent fullAccumulated_/boundAccumulated_/unboundAccumulated_ arrays using that frame's
+// own populations/box volume, before the histograms are zeroed again for the next frame. For a
+// fixed-box trajectory this is mathematically identical to normalising once at the end (division by
+// a constant divisor distributes linearly over a sum), so every pre-NPT test continues to pass
+// unchanged.
 class BeadPartialSet
 {
     public:
@@ -39,10 +51,26 @@ class BeadPartialSet
     std::string fingerprint_{"NO_FINGERPRINT"};
     // Number of frames accumulated into the current histogram data
     int nFramesAccumulated_{0};
+    // Per-bin count of how many frames have contributed to that bin's accumulated histogram counts
+    // (MuSSIC's frame(k), rdtraj_cg.F:83-87) - every bin currently allocated is incremented once per
+    // frame processed regardless of that frame's own range, which is what makes this reduce exactly
+    // to nFramesAccumulated_ for every bin in the common fixed-range case (see growRange()/
+    // incrementFrameCount()). Only meaningfully diverges from nFramesAccumulated_ for bins added
+    // partway through a growing-box trajectory.
+    std::vector<long int> frameCounts_;
 
     public:
     // Set up partial/histogram arrays for the supplied (ordered) list of bead-type names
     void setUp(std::vector<std::string> beadTypeNames, double rdfRange, double binWidth);
+    // Grow the histogram range if the requested range exceeds the current one, preserving all
+    // already-accumulated bin counts (MuSSIC's NPT-equivalent "ensemble: NPT" behaviour, where the
+    // bead-bead cutoff is re-derived from the box every frame and max_binr only ever grows,
+    // rdtraj_cg.F:63-89 - see docs/ai-port/DECISION_LOG.md NPT entry). Does nothing if
+    // requestedRdfRange does not exceed the current range (including the common fixed-box case,
+    // where this is a no-op on every frame after the first).
+    void growRange(double requestedRdfRange);
+    // Return the current histogram range (Angstroms) - 0.0 if not yet set up
+    double currentRange() const;
     // Set up partial arrays only (no histograms) - for partial sets derived from another
     // BeadPartialSet by transformation (e.g. g(r) -> S(Q)) rather than by direct binning
     void setUpPartials(std::vector<std::string> beadTypeNames);
@@ -58,29 +86,46 @@ class BeadPartialSet
     void setFingerprint(std::string_view fingerprint);
     // Return fingerprint of partials
     std::string_view fingerprint() const;
-    // Increment the accumulated frame counter (call once per frame binned)
+    // Increment the accumulated frame counter and per-bin frame counts (call once per frame binned,
+    // alongside foldFrameIntoAccumulators())
     void incrementFrameCount();
     // Return number of frames accumulated so far
     int nFramesAccumulated() const;
 
     /*
      * Histograms
+     *
+     * fullHistograms_/boundHistograms_/unboundHistograms_ hold ONLY the CURRENT frame's raw bin
+     * counts - see class comment above. Callers (CGGRModule) must call zeroFrameHistograms() before
+     * binning each frame's pairs, bin that frame's pairs as normal, then call
+     * foldFrameIntoAccumulators() (and incrementFrameCount()) before the next frame's
+     * zeroFrameHistograms() call.
      */
     private:
-    // Histograms for full (all pairs) bead-bead distances
+    // Per-frame scratch histograms for full (all pairs) bead-bead distances
     Array2D<Histogram1D> fullHistograms_;
-    // Histograms for bound (intramolecular, same-molecule) bead-bead distances
+    // Per-frame scratch histograms for bound (intramolecular, same-molecule) bead-bead distances
     Array2D<Histogram1D> boundHistograms_;
-    // Histograms for unbound (intermolecular, different-molecule) bead-bead distances
-    Array2D<Histogram1D> unboundHistograms_;
+    // Persistent density-normalised running sums - see class comment above. There is no per-frame
+    // scratch histogram for unbound: it is always derived as full-bound from the already-folded
+    // persistent accumulators (foldFrameIntoAccumulators()), matching MuSSIC's own order of
+    // operations exactly (rdf_cg.F:434) rather than being binned into directly.
+    Array2D<std::vector<double>> fullAccumulated_, boundAccumulated_, unboundAccumulated_;
 
     public:
-    // Return full histogram specified
+    // Return full (per-frame scratch) histogram specified
     Histogram1D &fullHistogram(int i, int j);
-    // Return bound histogram specified
+    // Return bound (per-frame scratch) histogram specified
     Histogram1D &boundHistogram(int i, int j);
-    // Return unbound histogram specified
-    Histogram1D &unboundHistogram(int i, int j);
+    // Zero the per-frame scratch histograms ready for a new frame's pairs to be binned - call once
+    // per frame, after any growRange() call, before binning
+    void zeroFrameHistograms();
+    // Fold this frame's raw (per-frame scratch) histogram counts into the persistent, density-
+    // normalised accumulators, using this frame's own bead-type populations and box volume
+    // (MuSSIC's rdf_cg.F:427-434) - call once per frame, after binning this frame's pairs. Also
+    // derives the unbound accumulator as full-bound, using the already-folded persistent arrays
+    // (matching MuSSIC's own order of operations exactly, not derived from raw per-frame counts).
+    void foldFrameIntoAccumulators(double boxVolume, const std::vector<int> &beadTypePopulations);
 
     /*
      * Partials
@@ -118,11 +163,20 @@ class BeadPartialSet
     /*
      * Manipulation
      */
+    private:
+    // Apply the remaining (shell-volume / per-bin frame-count) normalisation to an already density-
+    // normalised, cross-frame-accumulated array - MuSSIC's form_partial_cg.F:38-51, the step that
+    // happens AFTER foldFrameIntoAccumulators() has already applied the per-frame density
+    // normalisation (rdf_cg.F:427-434)
+    static void calculateRDFFromAccumulated(Data1D &destination, const std::vector<double> &accumulated,
+                                            double binWidth, double selfFactor, const std::vector<long int> &frameCounts);
+
     public:
-    // Form partials (g(r)) from accumulated histogram data, normalising by the number of frames
-    // accumulated so far and the given per-bead-type population (number of bead instances of that
-    // type in the Configuration)
-    void formPartials(double boxVolume, const std::vector<int> &beadTypePopulations);
+    // Form partials (g(r)) from the persistent density-normalised accumulators, applying the
+    // remaining shell-volume/per-bin-frame-count normalisation (density normalisation itself now
+    // happens per-frame in foldFrameIntoAccumulators(), not here - see class comment above).
+    // beadTypePopulations is recorded for later use (formTotals()/totalBeadPopulation()).
+    void formPartials(const std::vector<int> &beadTypePopulations);
     // Sum partials into totals, weighted by the supplied per-bead-type concentration fractions
     void formTotals(const std::vector<double> &beadTypeFractions);
     // Sum partials into totals directly (factor=1 for every stored i<=j entry), for use when the

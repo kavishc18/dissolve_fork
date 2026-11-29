@@ -2,7 +2,9 @@
 // Copyright (c) 2026 Team Dissolve and contributors
 
 #include "classes/beadType.h"
+#include "classes/beadWeights.h"
 #include "modules/cgGR/cgGR.h"
+#include "modules/cgNeutronSQ/cgNeutronSQ.h"
 #include "tests/testData.h"
 #include <gtest/gtest.h>
 #include <map>
@@ -85,6 +87,63 @@ TEST_F(CGGRModuleTest, BondedRadius)
 
     EXPECT_TRUE(DissolveSystemTest::checkDouble("BA bonded radius", ba->radius(), 1.4999999983573602, 1.0e-9));
     EXPECT_TRUE(DissolveSystemTest::checkDouble("BB bonded radius", bb->radius(), 1.4999999983573602, 1.0e-9));
+}
+
+// Slice 10 - NPT/growing-box handling (MuSSIC's "ensemble: NPT" behaviour, rdtraj_cg.F:41-89,
+// form_partial_cg.F:42-51 - see docs/ai-port/DECISION_LOG.md NPT entry). Validates against a
+// dedicated MuSSIC reference run on a single-bead-per-molecule gas (same isolation design as the
+// isotope-mixing monomer tests) whose cubic box genuinely grows frame-to-frame (20 -> 30 -> 40
+// Angstroms - tests/music-reference/cg_npt_growing_box/), confirmed by MuSSIC's own output to grow
+// the bead-bead histogram from 50 to 75 to 100 bins across the 3 frames (CG-unweighted-BA-BA.gr has
+// exactly 100 rows, max r ~19.9 A, matching frame 3's derived cutoff of 20.0 A exactly).
+//
+// Uses Dissolve's "hisf" (DL_POLY formatted HISTORY) trajectory format rather than the plain xyz
+// format used everywhere else in this port, since xyz carries no per-frame box information at all
+// in Dissolve - hisf is the only trajectory format that returns a per-frame unit cell
+// (src/io/import/trajectory_dlpoly.cpp), which ImportTrajectoryModule already installs onto the
+// Configuration generically (src/modules/importTrajectory/process.cpp) with zero CG-specific code
+// needed for the box itself to change; the real gap this slice closes is entirely within
+// CGGRModule/BeadPartialSet (see BeadPartialSet::growRange()/foldFrameIntoAccumulators()).
+TEST_F(CGGRModuleTest, NPTGrowingBox)
+{
+    ASSERT_NO_THROW_VERBOSE(systemTest.setUp("dissolve/input/cgGR-nptGrowingBox.txt"));
+
+    auto at1 = std::make_shared<AtomType>();
+    at1->setName("AT1");
+    const std::map<AtomType *, double> boundCoherent = {{at1.get(), 0.5}};
+    auto lookup = [&](const std::shared_ptr<AtomType> &atomType) { return boundCoherent.at(atomType.get()); };
+
+    auto ba = std::make_shared<BeadType>("BA");
+    ba->addComponent(at1, 1);
+    ba->calculateEffectiveScatteringLength(lookup);
+    ba->calculateSelfScatteringWeight(lookup);
+
+    BeadWeights weights;
+    weights.addBeadType(ba, 1.0);
+    weights.calculateWeights();
+
+    auto *cgNeutronSQModule = systemTest.getModule<CGNeutronSQModule>("CGNeutronSQ01");
+    cgNeutronSQModule->setBeadWeights(weights);
+
+    ASSERT_TRUE(systemTest.dissolve().iterate(3));
+
+    // The histogram must have grown to accommodate frame 3's larger box, not stayed frozen at
+    // frame 1's smaller range (the latent bug this slice fixes) - confirmed directly against
+    // MuSSIC's own bin count (100 rows in CG-unweighted-BA-BA.gr).
+    EXPECT_TRUE(systemTest.checkData1D(
+        "CGGR01//Bulk//OriginalGR//BA-BA//Full",
+        {"cg-port/npt_growing_box/CG-unweighted-BA-BA.gr", Data1DImportFileFormat::Data1DImportFormat::XY, 1, 2}, 5.0e-3,
+        Error::ErrorType::RMSEError));
+
+    EXPECT_TRUE(systemTest.checkData1D(
+        "CGSQ01//UnweightedSQ//Total",
+        {"cg-port/npt_growing_box/CG-unweighted-total.sq", Data1DImportFileFormat::Data1DImportFormat::XY, 1, 2}, 1.0e-2,
+        Error::ErrorType::RMSEError));
+
+    EXPECT_TRUE(systemTest.checkData1D(
+        "CGNeutronSQ01//WeightedSQ//Total",
+        {"cg-port/npt_growing_box/H-CG-weighted-total.sq", Data1DImportFileFormat::Data1DImportFormat::XY, 1, 2}, 5.0e-3,
+        Error::ErrorType::RMSEError));
 }
 
 } // namespace UnitTest

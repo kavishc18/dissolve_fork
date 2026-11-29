@@ -3,8 +3,10 @@
 
 #include "classes/beadPartialSet.h"
 #include "classes/partialSet.h"
+#include "math/constants.h"
 #include "templates/algorithms.h"
 #include <algorithm>
+#include <cmath>
 #include <format>
 #include <numeric>
 
@@ -47,17 +49,50 @@ void BeadPartialSet::setUp(std::vector<std::string> beadTypeNames, double rdfRan
 
     fullHistograms_.initialise(nTypes, nTypes, true);
     boundHistograms_.initialise(nTypes, nTypes, true);
-    unboundHistograms_.initialise(nTypes, nTypes, true);
+    fullAccumulated_.initialise(nTypes, nTypes, true);
+    boundAccumulated_.initialise(nTypes, nTypes, true);
+    unboundAccumulated_.initialise(nTypes, nTypes, true);
     for (auto i = 0; i < nTypes; ++i)
         for (auto j = i; j < nTypes; ++j)
         {
             fullHistograms_[{i, j}].initialise(0.0, rdfRange, binWidth);
             boundHistograms_[{i, j}].initialise(0.0, rdfRange, binWidth);
-            unboundHistograms_[{i, j}].initialise(0.0, rdfRange, binWidth);
+            auto nBins = fullHistograms_[{i, j}].nBins();
+            fullAccumulated_[{i, j}].assign(nBins, 0.0);
+            boundAccumulated_[{i, j}].assign(nBins, 0.0);
+            unboundAccumulated_[{i, j}].assign(nBins, 0.0);
         }
+
+    frameCounts_.clear();
+    frameCounts_.resize(nTypes > 0 ? fullHistograms_[{0, 0}].nBins() : 0, 0);
 
     nFramesAccumulated_ = 0;
     fingerprint_ = "NO_FINGERPRINT";
+}
+
+void BeadPartialSet::growRange(double requestedRdfRange)
+{
+    auto nTypes = nBeadTypes();
+    if (nTypes == 0 || requestedRdfRange <= currentRange())
+        return;
+
+    for (auto i = 0; i < nTypes; ++i)
+        for (auto j = i; j < nTypes; ++j)
+        {
+            fullHistograms_[{i, j}].extend(requestedRdfRange);
+            boundHistograms_[{i, j}].extend(requestedRdfRange);
+            auto nBins = fullHistograms_[{i, j}].nBins();
+            fullAccumulated_[{i, j}].resize(nBins, 0.0);
+            boundAccumulated_[{i, j}].resize(nBins, 0.0);
+            unboundAccumulated_[{i, j}].resize(nBins, 0.0);
+        }
+
+    frameCounts_.resize(fullHistograms_[{0, 0}].nBins(), 0);
+}
+
+double BeadPartialSet::currentRange() const
+{
+    return nBeadTypes() > 0 ? fullHistograms_[{0, 0}].maximum() : 0.0;
 }
 
 void BeadPartialSet::reset()
@@ -68,11 +103,14 @@ void BeadPartialSet::reset()
         {
             fullHistograms_[{i, j}].zeroBins();
             boundHistograms_[{i, j}].zeroBins();
-            unboundHistograms_[{i, j}].zeroBins();
+            std::ranges::fill(fullAccumulated_[{i, j}], 0.0);
+            std::ranges::fill(boundAccumulated_[{i, j}], 0.0);
+            std::ranges::fill(unboundAccumulated_[{i, j}], 0.0);
             std::ranges::fill(partials_[{i, j}].values(), 0.0);
             std::ranges::fill(boundPartials_[{i, j}].values(), 0.0);
             std::ranges::fill(unboundPartials_[{i, j}].values(), 0.0);
         }
+    std::ranges::fill(frameCounts_, 0);
     std::ranges::fill(total_.values(), 0.0);
     std::ranges::fill(boundTotal_.values(), 0.0);
     std::ranges::fill(unboundTotal_.values(), 0.0);
@@ -97,7 +135,19 @@ void BeadPartialSet::setFingerprint(std::string_view fingerprint) { fingerprint_
 
 std::string_view BeadPartialSet::fingerprint() const { return fingerprint_; }
 
-void BeadPartialSet::incrementFrameCount() { ++nFramesAccumulated_; }
+void BeadPartialSet::incrementFrameCount()
+{
+    ++nFramesAccumulated_;
+
+    // MuSSIC increments every currently-allocated bin's frame count on every frame processed,
+    // regardless of that particular frame's own (possibly smaller) range - rdtraj_cg.F:83-87. This
+    // is what makes frameCounts_ reduce exactly to nFramesAccumulated_ for every bin in the common
+    // fixed-range case (growRange() never extends frameCounts_ beyond its initial size), while still
+    // correctly under-counting bins that were only added to the range partway through the
+    // trajectory.
+    for (auto &count : frameCounts_)
+        ++count;
+}
 
 int BeadPartialSet::nFramesAccumulated() const { return nFramesAccumulated_; }
 
@@ -109,7 +159,43 @@ Histogram1D &BeadPartialSet::fullHistogram(int i, int j) { return fullHistograms
 
 Histogram1D &BeadPartialSet::boundHistogram(int i, int j) { return boundHistograms_[{i, j}]; }
 
-Histogram1D &BeadPartialSet::unboundHistogram(int i, int j) { return unboundHistograms_[{i, j}]; }
+void BeadPartialSet::zeroFrameHistograms()
+{
+    auto nTypes = nBeadTypes();
+    for (auto i = 0; i < nTypes; ++i)
+        for (auto j = i; j < nTypes; ++j)
+        {
+            fullHistograms_[{i, j}].zeroBins();
+            boundHistograms_[{i, j}].zeroBins();
+        }
+}
+
+void BeadPartialSet::foldFrameIntoAccumulators(double boxVolume, const std::vector<int> &beadTypePopulations)
+{
+    auto nTypes = nBeadTypes();
+    for (auto i = 0; i < nTypes; ++i)
+        for (auto j = i; j < nTypes; ++j)
+        {
+            // MuSSIC's "(nr(i)*nr(j))/(boxx*boxy*boxz)" (rdf_cg.F:428) - this frame's own
+            // populations/box volume, not a final/fixed value applied across every frame
+            auto normFactor = (static_cast<double>(beadTypePopulations[i]) * beadTypePopulations[j]) / boxVolume;
+
+            const auto &fullBins = fullHistograms_[{i, j}].bins();
+            const auto &boundBins = boundHistograms_[{i, j}].bins();
+            auto &fullAcc = fullAccumulated_[{i, j}];
+            auto &boundAcc = boundAccumulated_[{i, j}];
+            auto &unboundAcc = unboundAccumulated_[{i, j}];
+
+            for (std::size_t n = 0; n < fullBins.size(); ++n)
+            {
+                fullAcc[n] += fullBins[n] / normFactor;
+                boundAcc[n] += boundBins[n] / normFactor;
+                // Derived from the already-folded persistent arrays, matching MuSSIC's own order of
+                // operations exactly (rdf_cg.F:434), not from this frame's raw counts directly
+                unboundAcc[n] = fullAcc[n] - boundAcc[n];
+            }
+        }
+}
 
 /*
  * Partials
@@ -137,27 +223,51 @@ const Data1D &BeadPartialSet::unboundTotal() const { return unboundTotal_; }
  * Manipulation
  */
 
-// Form partials (g(r)) from accumulated histogram data
-void BeadPartialSet::formPartials(double boxVolume, const std::vector<int> &beadTypePopulations)
+// Apply the remaining (shell-volume / per-bin frame-count) normalisation to an already
+// density-normalised, cross-frame-accumulated array (MuSSIC's form_partial_cg.F:38-51)
+void BeadPartialSet::calculateRDFFromAccumulated(Data1D &destination, const std::vector<double> &accumulated,
+                                                 double binWidth, double selfFactor,
+                                                 const std::vector<long int> &frameCounts)
+{
+    destination.clear();
+
+    double shellVolume, r = 0.5 * binWidth, lowerShellLimit = 0.0;
+    for (std::size_t n = 0; n < accumulated.size(); ++n)
+    {
+        shellVolume = (4.0 / 3.0) * PI * (pow(lowerShellLimit + binWidth, 3.0) - pow(lowerShellLimit, 3.0));
+
+        auto frames = n < frameCounts.size() ? frameCounts[n] : 0;
+        auto multiplier = selfFactor / static_cast<double>(std::max<long int>(frames, 1));
+
+        destination.addPoint(r, accumulated[n] * (multiplier / shellVolume));
+
+        r += binWidth;
+        lowerShellLimit += binWidth;
+    }
+}
+
+// Form partials (g(r)) from the persistent density-normalised accumulators
+void BeadPartialSet::formPartials(const std::vector<int> &beadTypePopulations)
 {
     beadTypePopulations_ = beadTypePopulations;
 
     auto nTypes = nBeadTypes();
-    auto nFrames = std::max(nFramesAccumulated_, 1);
     for (auto i = 0; i < nTypes; ++i)
         for (auto j = i; j < nTypes; ++j)
         {
-            // multiplier folds in both the standard self/cross (2-delta_ij) factor and the
-            // division by the number of frames accumulated into the raw histogram counts - see
-            // the class-level comment on why bead histograms accumulate across frames directly
-            // rather than being averaged as independently-normalised snapshots.
-            auto multiplier = (i == j ? 2.0 : 1.0) / nFrames;
-            PartialSet::calculateRDF(partials_[{i, j}], fullHistograms_[{i, j}], boxVolume, beadTypePopulations[i],
-                                     beadTypePopulations[j], multiplier);
-            PartialSet::calculateRDF(boundPartials_[{i, j}], boundHistograms_[{i, j}], boxVolume, beadTypePopulations[i],
-                                     beadTypePopulations[j], multiplier);
-            PartialSet::calculateRDF(unboundPartials_[{i, j}], unboundHistograms_[{i, j}], boxVolume, beadTypePopulations[i],
-                                     beadTypePopulations[j], multiplier);
+            // selfFactor is the standard self/cross (2-delta_ij) factor; the division by how many
+            // frames actually contributed to each bin (not a single flat frame count) is applied
+            // per-bin inside calculateRDFFromAccumulated() - see its comment and the class-level
+            // comment on why density normalisation happens per-frame (foldFrameIntoAccumulators())
+            // rather than once here. In the common fixed-range case this reduces exactly to the
+            // previous flat-nFramesAccumulated_ behaviour (see incrementFrameCount()).
+            auto selfFactor = (i == j ? 2.0 : 1.0);
+            auto binWidth = fullHistograms_[{i, j}].binWidth();
+            calculateRDFFromAccumulated(partials_[{i, j}], fullAccumulated_[{i, j}], binWidth, selfFactor, frameCounts_);
+            calculateRDFFromAccumulated(boundPartials_[{i, j}], boundAccumulated_[{i, j}], binWidth, selfFactor,
+                                        frameCounts_);
+            calculateRDFFromAccumulated(unboundPartials_[{i, j}], unboundAccumulated_[{i, j}], binWidth, selfFactor,
+                                        frameCounts_);
         }
 }
 

@@ -1,0 +1,86 @@
+#------------------------#
+#     Define Species     #
+#------------------------#
+
+Species 'Monomer'
+  # Atom - position is a placeholder, immediately overwritten by ImportTrajectory
+  Atom    1    H     0.0    0.0    0.0   'XA'
+
+  # Analysis Site - a single bead per molecule (see cgGR-isotopeMixMonomer.txt for why this keeps
+  # things simple); the point of this system is the growing BOX, not bead composition.
+  Site  'BA'
+    Origin  1
+  EndSite
+EndSpecies
+
+#------------------------#
+#     Pair Potentials    #
+#------------------------#
+
+PairPotentials
+  Range  8.000000
+  Delta  0.050000
+  ManualChargeSource  True
+  IncludeCoulomb  False
+  ForceChargeSource  True
+  Parameters  'XA'  H  0.0  LJGeometric  0.0  0.0
+EndPairPotentials
+
+#------------------------#
+#  Define Configuration  #
+#------------------------#
+
+Configuration  'Bulk'
+  Generator
+    Box
+      # Placeholder - immediately replaced by ImportTrajectory's per-frame cell (hisf format
+      # carries box dimensions directly, unlike the plain xyz format used elsewhere in this port -
+      # see docs/ai-port/DECISION_LOG.md NPT entry)
+      Lengths  20.0  20.0  20.0
+    EndBox
+    Add
+      Population  150
+      Species  'Monomer'
+      BoxAction  None
+    EndAdd
+  EndGenerator
+EndConfiguration
+
+#------------------------#
+#   Define Processing    #
+#------------------------#
+
+Layer  'Processing'
+
+  # Trajectory Processing - synthetic bead trajectory generated for Slice 10 (NPT/growing-box)
+  # validation, see tests/music-reference/cg_npt_growing_box/ (3 frames, 150 monomers, cubic box
+  # genuinely growing 20 -> 30 -> 40 Angstroms). Uses the "hisf" (DL_POLY formatted HISTORY)
+  # trajectory format rather than plain xyz, since xyz carries no per-frame box information at all
+  # in Dissolve (see docs/ai-port/DECISION_LOG.md NPT entry) - this is the SAME positions/box as
+  # the MuSSIC reference run, just reformatted (tests/music-reference/cg_npt_growing_box/
+  # convert_to_hisf.py).
+  Module  ImportTrajectory
+    Configuration  'Bulk'
+    Format  hisf  'cg-port/npt_growing_box/cg_npt_growing_box.hisf'
+    EndFormat
+  EndModule
+
+  Module  CGGR  'CGGR01'
+    Configuration  'Bulk'
+    BeadSites  Monomer  'BA'
+    BinWidth  0.2
+  EndModule
+
+  Module  CGSQ  'CGSQ01'
+    SourceCGGR  'CGGR01'
+    QMin  0.64114135787546789
+    QMax  10.0
+    QDelta  0.02
+    WindowFunction  None
+  EndModule
+
+  Module  CGNeutronSQ  'CGNeutronSQ01'
+    SourceCGSQ  'CGSQ01'
+  EndModule
+
+EndLayer

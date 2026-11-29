@@ -67,6 +67,20 @@ void Histogram1D::initialise(double xMin, double xMax, double binWidth)
     averages_.resize(nBins_);
 }
 
+// Extend the upper bound of the histogram, preserving existing bin counts and appending new (zero) bins
+void Histogram1D::extend(double newMaximum)
+{
+    if (newMaximum <= maximum_)
+        return;
+
+    maximum_ = newMaximum;
+    std::vector<double> newBinCentres;
+    setUpAxis(minimum_, maximum_, binWidth_, nBins_, newBinCentres);
+    binCentres_ = std::move(newBinCentres);
+    bins_.resize(nBins_, 0);
+    averages_.resize(nBins_);
+}
+
 // Zero histogram bins
 void Histogram1D::zeroBins()
 {
