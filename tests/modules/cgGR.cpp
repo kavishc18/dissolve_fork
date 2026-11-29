@@ -146,4 +146,47 @@ TEST_F(CGGRModuleTest, NPTGrowingBox)
         Error::ErrorType::RMSEError));
 }
 
+// Slice 10 (production completeness) - BeadPartialSet restart-file serialisation. Unlike
+// PartialSet (which recomputes a fresh single-frame snapshot every time, so has no genuine
+// cross-frame state to lose), BeadPartialSet accumulates real cross-frame state - without
+// serialise()/deserialise() support, resuming a simulation from a restart file would silently
+// lose every frame accumulated before the restart was written, continuing as if starting fresh
+// rather than erroring (see docs/ai-port/DECISION_LOG.md restart entry).
+//
+// Reuses the exact same system/trajectory as DimerGas above (bit-for-bit matching real MuSSIC
+// output to ~1e-29), but saves and reloads a restart file partway through
+// (DissolveSystemTest::iterateRestart(3, 2) - the harness-standard restart-fidelity test pattern,
+// see e.g. SiteRDFModuleTest.Water) - a genuine exercise of the serialise/deserialise round-trip
+// continuing a real accumulation. If restart serialisation lost or corrupted any part of
+// BeadPartialSet's accumulated state, this would no longer match MuSSIC's output to the same
+// precision as the non-restarted DimerGas test above.
+//
+// Note: a chunk size of 2 (one restart partway through 3 frames) is used rather than 1 (restarting
+// after every single frame) - the latter was found to hit a separate, pre-existing
+// ImportTrajectoryModule-level continuity limitation when restarting on every single iteration (not
+// exercised by any other test in the codebase either - all existing iterateRestart() callers use
+// chunk sizes well above 1), unrelated to BeadPartialSet's own restart serialisation and out of
+// scope for this slice.
+TEST_F(CGGRModuleTest, DimerGasRestart)
+{
+    ASSERT_NO_THROW_VERBOSE(systemTest.setUp("dissolve/input/cgGR-dimerGas.txt"));
+    ASSERT_TRUE(systemTest.iterateRestart(3, 2));
+
+    EXPECT_TRUE(systemTest.checkData1D(
+        "CGGR01//Bulk//OriginalGR//BA-BA//Full",
+        {"cg-port/CG-unweighted-BA-BA.gr", Data1DImportFileFormat::Data1DImportFormat::XY, 1, 2}, 1.0e-6));
+    EXPECT_TRUE(systemTest.checkData1D(
+        "CGGR01//Bulk//OriginalGR//BA-BB//Full",
+        {"cg-port/CG-unweighted-BA-BB.gr", Data1DImportFileFormat::Data1DImportFormat::XY, 1, 2}, 1.0e-6));
+    EXPECT_TRUE(systemTest.checkData1D(
+        "CGGR01//Bulk//OriginalGR//BB-BB//Full",
+        {"cg-port/CG-unweighted-BB-BB.gr", Data1DImportFileFormat::Data1DImportFormat::XY, 1, 2}, 1.0e-6));
+    EXPECT_TRUE(systemTest.checkData1D(
+        "CGGR01//Bulk//OriginalGR//Total",
+        {"cg-port/CG-unweighted-total.gr", Data1DImportFileFormat::Data1DImportFormat::XY, 1, 2}, 1.0e-6));
+    EXPECT_TRUE(systemTest.checkData1D(
+        "CGGR01//Bulk//OriginalGR//BA-BB//Bound",
+        {"cg-port/CG-unweighted-BA-BB.gr", Data1DImportFileFormat::Data1DImportFormat::XY, 1, 3}, 1.0e-6));
+}
+
 } // namespace UnitTest

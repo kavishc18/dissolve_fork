@@ -11,6 +11,9 @@
 #include <string>
 #include <vector>
 
+// Forward Declarations
+class LineParser;
+
 // Set of bead-bead partials (g(r)-style), analogous to PartialSet but keyed by coarse-grained
 // bead-type name instead of AtomTypeMix. See docs/ai-port/GAP_ANALYSIS.md ("the core tension")
 // and docs/ai-port/MIGRATION_DESIGN.md (Increment 2) for why this is a parallel class rather than
@@ -200,4 +203,24 @@ class BeadPartialSet
     // Return Data1D with specified tag, if it exists (supports the GenericList "//"-path lookup
     // convention used by DissolveSystemTest::checkData1D - see src/items/searchers.cpp)
     OptionalReferenceWrapper<const Data1D> searchData1D(std::string_view tag) const;
+
+    /*
+     * Serialisation
+     *
+     * Unlike PartialSet (which only needs to persist its derived output - PartialSet recomputes a
+     * fresh single-frame snapshot every time, so has no genuine cross-frame state), BeadPartialSet
+     * has real cross-frame accumulator state (fullAccumulated_/boundAccumulated_/
+     * unboundAccumulated_, frameCounts_, nFramesAccumulated_) that MUST survive a restart file
+     * save/load cycle - without it, resuming a simulation from a restart file would silently lose
+     * every frame accumulated before the restart was written, producing wrong (under-accumulated)
+     * results from that point on rather than erroring. fullHistograms_/boundHistograms_ are also
+     * serialised (via Histogram1D's own serialise()/deserialise(), which persists only
+     * minimum_/maximum_/binWidth_, not their per-frame-scratch bin counts - exactly what's needed to
+     * restore range/binWidth immediately post-restart, see zeroFrameHistograms()/growRange()).
+     */
+    public:
+    // Read data through specified LineParser
+    bool deserialise(LineParser &parser);
+    // Write data through specified LineParser
+    bool serialise(LineParser &parser) const;
 };

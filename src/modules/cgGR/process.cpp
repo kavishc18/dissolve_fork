@@ -77,8 +77,8 @@ Module::ExecutionResult CGGRModule::process(ModuleContext &moduleContext)
 
     // Retrieve or create the persistent BeadPartialSet for this Configuration
     auto &processingData = moduleContext.dissolve().processingModuleData();
-    auto [beadPartials, status] =
-        processingData.realiseIf<BeadPartialSet>(std::format("{}//OriginalGR", cfg->name()), name_);
+    auto [beadPartials, status] = processingData.realiseIf<BeadPartialSet>(std::format("{}//OriginalGR", cfg->name()),
+                                                                           name_, GenericItem::InRestartFileFlag);
     auto beadTypesChanged = beadPartials.beadTypeNames() != beadTypeNames;
     if (status == GenericItem::ItemStatus::Created || beadTypesChanged)
         beadPartials.setUp(beadTypeNames, rdfRange, binWidth_);

@@ -49,7 +49,8 @@ Module::ExecutionResult CGSQModule::process(ModuleContext &moduleContext)
 
     auto rho = unweightedgr.totalBeadPopulation() / cfg->box()->volume();
 
-    auto [unweightedsq, status] = processingData.realiseIf<BeadPartialSet>("UnweightedSQ", name_);
+    auto [unweightedsq, status] =
+        processingData.realiseIf<BeadPartialSet>("UnweightedSQ", name_, GenericItem::InRestartFileFlag);
     if (status == GenericItem::ItemStatus::Created)
         unweightedsq.setUpPartials(unweightedgr.beadTypeNames());
 

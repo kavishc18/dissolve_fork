@@ -51,7 +51,8 @@ Module::ExecutionResult CGNeutronSQModule::process(ModuleContext &moduleContext)
         return ExecutionResult::Failed;
     }
 
-    auto [weightedsq, status] = processingData.realiseIf<BeadPartialSet>("WeightedSQ", name_);
+    auto [weightedsq, status] =
+        processingData.realiseIf<BeadPartialSet>("WeightedSQ", name_, GenericItem::InRestartFileFlag);
     if (status == GenericItem::ItemStatus::Created)
         weightedsq.setUpPartials(unweightedsq.beadTypeNames());
 

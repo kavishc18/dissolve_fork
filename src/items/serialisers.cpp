@@ -3,6 +3,7 @@
 
 #include "items/serialisers.h"
 #include "base/lineParser.h"
+#include "classes/beadPartialSet.h"
 #include "classes/braggReflection.h"
 #include "classes/kVector.h"
 #include "classes/neutronWeights.h"
@@ -113,6 +114,7 @@ GenericItemSerialiser::GenericItemSerialiser()
             return true;
         });
     registerSerialiser<AtomTypeMix>(simpleSerialise<AtomTypeMix>);
+    registerSerialiser<BeadPartialSet>(simpleSerialise<BeadPartialSet>);
     registerSerialiser<Data1D>(simpleSerialise<Data1D>);
     registerSerialiser<Data2D>(simpleSerialise<Data2D>);
     registerSerialiser<Data3D>(simpleSerialise<Data3D>);

@@ -4,6 +4,7 @@
 #include "items/deserialisers.h"
 #include "base/lineParser.h"
 #include "classes/atomTypeData.h"
+#include "classes/beadPartialSet.h"
 #include "classes/braggReflection.h"
 #include "classes/neutronWeights.h"
 #include "classes/partialSet.h"
@@ -175,6 +176,7 @@ GenericItemDeserialiser::GenericItemDeserialiser()
             return true;
         });
     registerDeserialiser<AtomTypeMix>(simpleDeserialiseCore<AtomTypeMix>);
+    registerDeserialiser<BeadPartialSet>(simpleDeserialise<BeadPartialSet>);
     registerDeserialiser<Data1D>(simpleDeserialise<Data1D>);
     registerDeserialiser<Data2D>(simpleDeserialise<Data2D>);
     registerDeserialiser<Data3D>(simpleDeserialise<Data3D>);

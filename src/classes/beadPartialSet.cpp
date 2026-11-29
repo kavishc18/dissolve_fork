@@ -2,7 +2,11 @@
 // Copyright (c) 2026 Team Dissolve and contributors
 
 #include "classes/beadPartialSet.h"
+#include "base/lineParser.h"
+#include "base/sysFunc.h"
 #include "classes/partialSet.h"
+#include "items/deserialisers.h"
+#include "items/serialisers.h"
 #include "math/constants.h"
 #include "templates/algorithms.h"
 #include <algorithm>
@@ -371,4 +375,179 @@ OptionalReferenceWrapper<const Data1D> BeadPartialSet::searchData1D(std::string_
     if (unboundTotal_.tag() == tag)
         return unboundTotal_;
     return {};
+}
+
+/*
+ * Serialisation
+ */
+
+bool BeadPartialSet::serialise(LineParser &parser) const
+{
+    if (!parser.writeLineF("'{}'\n", fingerprint_))
+        return false;
+
+    auto nTypes = nBeadTypes();
+    if (!parser.writeLineF("{}\n", nTypes))
+        return false;
+    for (auto &name : beadTypeNames_)
+        if (!parser.writeLineF("'{}'\n", name))
+            return false;
+
+    if (!parser.writeLineF("{}\n", nFramesAccumulated_))
+        return false;
+
+    if (!parser.writeLineF("{}\n", frameCounts_.size()))
+        return false;
+    for (auto count : frameCounts_)
+        if (!parser.writeLineF("{}\n", count))
+            return false;
+
+    // Instances created via setUpPartials() alone (e.g. CGSQModule's "UnweightedSQ",
+    // CGNeutronSQModule's "WeightedSQ" - derived partial sets with no raw histogram accumulation
+    // of their own, see setUpPartials() class comment) never allocate
+    // fullHistograms_/boundHistograms_/the accumulators at all; only instances set up via the full
+    // setUp() (CGGRModule's own persistent accumulator) do. Record which case this is so
+    // deserialise() doesn't try to index into arrays that were never sized.
+    auto hasHistograms = fullHistograms_.nRows() == nTypes;
+    if (!parser.writeLineF("{}\n", DissolveSys::btoa(hasHistograms)))
+        return false;
+
+    for (auto i = 0; i < nTypes; ++i)
+        for (auto j = i; j < nTypes; ++j)
+        {
+            if (hasHistograms)
+            {
+                if (!fullHistograms_[{i, j}].serialise(parser))
+                    return false;
+                if (!boundHistograms_[{i, j}].serialise(parser))
+                    return false;
+                if (!GenericItemSerialiser::serialise<std::vector<double>>(fullAccumulated_[{i, j}], parser))
+                    return false;
+                if (!GenericItemSerialiser::serialise<std::vector<double>>(boundAccumulated_[{i, j}], parser))
+                    return false;
+                if (!GenericItemSerialiser::serialise<std::vector<double>>(unboundAccumulated_[{i, j}], parser))
+                    return false;
+            }
+            if (!partials_[{i, j}].serialise(parser))
+                return false;
+            if (!boundPartials_[{i, j}].serialise(parser))
+                return false;
+            if (!unboundPartials_[{i, j}].serialise(parser))
+                return false;
+        }
+
+    if (!total_.serialise(parser))
+        return false;
+    if (!boundTotal_.serialise(parser))
+        return false;
+    if (!unboundTotal_.serialise(parser))
+        return false;
+
+    if (!parser.writeLineF("{}\n", beadTypePopulations_.size()))
+        return false;
+    for (auto population : beadTypePopulations_)
+        if (!parser.writeLineF("{}\n", population))
+            return false;
+
+    return true;
+}
+
+bool BeadPartialSet::deserialise(LineParser &parser)
+{
+    if (parser.getArgsDelim(LineParser::Defaults) != LineParser::Success)
+        return false;
+    fingerprint_ = parser.argsv(0);
+
+    if (parser.getArgsDelim(LineParser::Defaults) != LineParser::Success)
+        return false;
+    auto nTypes = parser.argi(0);
+
+    beadTypeNames_.clear();
+    beadTypeNames_.reserve(nTypes);
+    for (auto n = 0; n < nTypes; ++n)
+    {
+        if (parser.getArgsDelim(LineParser::Defaults) != LineParser::Success)
+            return false;
+        beadTypeNames_.emplace_back(parser.argsv(0));
+    }
+
+    if (parser.getArgsDelim(LineParser::Defaults) != LineParser::Success)
+        return false;
+    nFramesAccumulated_ = parser.argi(0);
+
+    if (parser.getArgsDelim(LineParser::Defaults) != LineParser::Success)
+        return false;
+    frameCounts_.clear();
+    frameCounts_.resize(parser.argi(0));
+    for (auto &count : frameCounts_)
+    {
+        if (parser.getArgsDelim(LineParser::Defaults) != LineParser::Success)
+            return false;
+        count = parser.argli(0);
+    }
+
+    // setUpPartials() resets fingerprint_/nFramesAccumulated_ to their "empty" defaults - restore
+    // the real deserialised values immediately afterwards
+    auto realFingerprint = fingerprint_;
+    auto realNFramesAccumulated = nFramesAccumulated_;
+    setUpPartials(beadTypeNames_);
+    fingerprint_ = realFingerprint;
+    nFramesAccumulated_ = realNFramesAccumulated;
+
+    if (parser.getArgsDelim(LineParser::Defaults) != LineParser::Success)
+        return false;
+    auto hasHistograms = parser.argb(0);
+
+    if (hasHistograms)
+    {
+        fullHistograms_.initialise(nTypes, nTypes, true);
+        boundHistograms_.initialise(nTypes, nTypes, true);
+        fullAccumulated_.initialise(nTypes, nTypes, true);
+        boundAccumulated_.initialise(nTypes, nTypes, true);
+        unboundAccumulated_.initialise(nTypes, nTypes, true);
+    }
+
+    for (auto i = 0; i < nTypes; ++i)
+        for (auto j = i; j < nTypes; ++j)
+        {
+            if (hasHistograms)
+            {
+                if (!fullHistograms_[{i, j}].deserialise(parser))
+                    return false;
+                if (!boundHistograms_[{i, j}].deserialise(parser))
+                    return false;
+                if (!GenericItemDeserialiser::deserialise<std::vector<double>>(fullAccumulated_[{i, j}], parser))
+                    return false;
+                if (!GenericItemDeserialiser::deserialise<std::vector<double>>(boundAccumulated_[{i, j}], parser))
+                    return false;
+                if (!GenericItemDeserialiser::deserialise<std::vector<double>>(unboundAccumulated_[{i, j}], parser))
+                    return false;
+            }
+            if (!partials_[{i, j}].deserialise(parser))
+                return false;
+            if (!boundPartials_[{i, j}].deserialise(parser))
+                return false;
+            if (!unboundPartials_[{i, j}].deserialise(parser))
+                return false;
+        }
+
+    if (!total_.deserialise(parser))
+        return false;
+    if (!boundTotal_.deserialise(parser))
+        return false;
+    if (!unboundTotal_.deserialise(parser))
+        return false;
+
+    if (parser.getArgsDelim(LineParser::Defaults) != LineParser::Success)
+        return false;
+    beadTypePopulations_.clear();
+    beadTypePopulations_.resize(parser.argi(0));
+    for (auto &population : beadTypePopulations_)
+    {
+        if (parser.getArgsDelim(LineParser::Defaults) != LineParser::Success)
+            return false;
+        population = parser.argi(0);
+    }
+
+    return true;
 }
