@@ -191,6 +191,13 @@ class BeadPartialSet
     const std::vector<int> &beadTypePopulations() const;
     // Return total bead population (sum over all types) recorded at the last formPartials() call
     int totalBeadPopulation() const;
+    // Add in (interpolated, weighted) partials/totals from another BeadPartialSet, matched by bead
+    // type NAME (not index - the two sets' bead-type orderings need not match) - mirrors
+    // PartialSet::addPartials() exactly, for combining several Configurations' already-normalised
+    // g(r)/S(Q) into one (multi-config summing, CGGRModule - see docs/ai-port/DECISION_LOG.md).
+    // Every bead type present in source must also be present in this set (by name); extra bead
+    // types in this set that aren't in source are left untouched.
+    bool addPartials(const BeadPartialSet &source, double weighting);
 
     private:
     // Per-bead-type populations, recorded by the last formPartials() call

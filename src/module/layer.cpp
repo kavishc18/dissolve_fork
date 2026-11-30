@@ -4,6 +4,8 @@
 #include "module/layer.h"
 #include "base/lineParser.h"
 #include "base/sysFunc.h"
+#include "keywords/configuration.h"
+#include "keywords/configurationVector.h"
 #include "module/module.h"
 #include "modules/energy/energy.h"
 #include "modules/registry.h"
@@ -171,11 +173,23 @@ std::vector<Configuration *> ModuleLayer::allTargetedConfigurations() const
 
     for (auto &module : modules_)
     {
-        if (module->keywords().find("Configuration"))
+        // Dispatch on the actual keyword type rather than assuming it from the name - a module's
+        // "Configuration" keyword may be backed by either ConfigurationKeyword (single target) or
+        // ConfigurationVectorKeyword (e.g. CGGRModule, which keeps the singular name for backward
+        // input-file compatibility while supporting multiple summed target Configurations)
+        if (auto entry = module->keywords().find("Configuration"))
         {
-            auto *cfg = module->keywords().getConfiguration("Configuration");
-            if (cfg)
-                result.push_back(cfg);
+            if (entry->first->typeIndex() == typeid(ConfigurationKeyword *))
+            {
+                auto *cfg = module->keywords().getConfiguration("Configuration");
+                if (cfg)
+                    result.push_back(cfg);
+            }
+            else if (entry->first->typeIndex() == typeid(ConfigurationVectorKeyword *))
+            {
+                auto cfgs = module->keywords().getVectorConfiguration("Configuration");
+                std::copy(cfgs.begin(), cfgs.end(), std::back_inserter(result));
+            }
         }
 
         if (module->keywords().find("Configurations"))

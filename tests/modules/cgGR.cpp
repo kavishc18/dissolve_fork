@@ -214,4 +214,42 @@ TEST_F(CGGRModuleTest, BondedRadiusKeywordWired)
     EXPECT_TRUE(DissolveSystemTest::checkDouble("BB bonded radius", (*bbIt)->radius(), 1.4999999983573602, 1.0e-9));
 }
 
+// Multi-Configuration summing (cgGR.h class comment) has no MuSSIC analog at all - MuSSIC always
+// processes a single trajectory - so there is no real reference output for a genuinely different
+// multi-Configuration system. Instead, this is a self-consistency check: combining TWO IDENTICAL
+// Configurations (same species population/box, same trajectory imported independently into each -
+// see cgGR-dimerGasTwoConfigs.txt) must reproduce EXACTLY the same combined g(r) as the single-
+// Configuration DimerGas case above, since both Configurations contribute equal bead density. The
+// combined result is published under the fixed "OriginalGR" tag (no Configuration-name prefix,
+// unlike the per-Configuration "{cfg}//OriginalGR" tags, which remain available individually too).
+TEST_F(CGGRModuleTest, TwoIdenticalConfigurationsSummed)
+{
+    ASSERT_NO_THROW_VERBOSE(systemTest.setUp("dissolve/input/cgGR-dimerGasTwoConfigs.txt"));
+    ASSERT_TRUE(systemTest.dissolve().iterate(3));
+
+    EXPECT_TRUE(systemTest.checkData1D(
+        "CGGR01//OriginalGR//BA-BA//Full",
+        {"cg-port/CG-unweighted-BA-BA.gr", Data1DImportFileFormat::Data1DImportFormat::XY, 1, 2}, 1.0e-6));
+    EXPECT_TRUE(systemTest.checkData1D(
+        "CGGR01//OriginalGR//BA-BB//Full",
+        {"cg-port/CG-unweighted-BA-BB.gr", Data1DImportFileFormat::Data1DImportFormat::XY, 1, 2}, 1.0e-6));
+    EXPECT_TRUE(systemTest.checkData1D(
+        "CGGR01//OriginalGR//BB-BB//Full",
+        {"cg-port/CG-unweighted-BB-BB.gr", Data1DImportFileFormat::Data1DImportFormat::XY, 1, 2}, 1.0e-6));
+    EXPECT_TRUE(systemTest.checkData1D(
+        "CGGR01//OriginalGR//Total",
+        {"cg-port/CG-unweighted-total.gr", Data1DImportFileFormat::Data1DImportFormat::XY, 1, 2}, 1.0e-6));
+
+    // Each Configuration's own per-Configuration result (still published individually) should also
+    // independently match MuSSIC's reference output, since each imports the identical trajectory
+    auto *cggrModule = systemTest.getModule<CGGRModule>("CGGR01");
+    ASSERT_EQ(cggrModule->targetConfigurations().size(), 2u);
+    EXPECT_TRUE(systemTest.checkData1D(
+        "CGGR01//Bulk//OriginalGR//BA-BA//Full",
+        {"cg-port/CG-unweighted-BA-BA.gr", Data1DImportFileFormat::Data1DImportFormat::XY, 1, 2}, 1.0e-6));
+    EXPECT_TRUE(systemTest.checkData1D(
+        "CGGR01//Bulk2//OriginalGR//BA-BA//Full",
+        {"cg-port/CG-unweighted-BA-BA.gr", Data1DImportFileFormat::Data1DImportFormat::XY, 1, 2}, 1.0e-6));
+}
+
 } // namespace UnitTest

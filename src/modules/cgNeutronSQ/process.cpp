@@ -43,19 +43,20 @@ Module::ExecutionResult CGNeutronSQModule::process(ModuleContext &moduleContext)
     // Resolve the source CGGRModule and its accumulated bead-bead g(r), needed both for auto-building
     // BeadWeights below and for the keyword-driven isotope sample further down
     const auto *sourceCGGR = sourceCGSQ_->sourceCGGR();
-    if (!sourceCGGR || !sourceCGGR->targetConfiguration())
+    if (!sourceCGGR || sourceCGGR->targetConfigurations().empty())
     {
         Messenger::error(
             "CGNeutronSQ: The source CGSQ module has no source CGGR module (with a target Configuration).\n");
         return ExecutionResult::Failed;
     }
-    auto originalGRTag = std::format("{}//OriginalGR", sourceCGGR->targetConfiguration()->name());
-    if (!processingData.contains(originalGRTag, sourceCGGR->name()))
+    // "OriginalGR" (no Configuration-name prefix) is CGGRModule's combined result over all of its
+    // target Configurations - see cgGR.h class comment on multi-Configuration summing.
+    if (!processingData.contains("OriginalGR", sourceCGGR->name()))
     {
         Messenger::error("CGNeutronSQ: Couldn't locate source CGGR bead-bead g(r).\n");
         return ExecutionResult::Failed;
     }
-    const auto &originalGR = processingData.value<BeadPartialSet>(originalGRTag, sourceCGGR->name());
+    const auto &originalGR = processingData.value<BeadPartialSet>("OriginalGR", sourceCGGR->name());
 
     // If no BeadWeights have been configured programmatically, build them automatically from the
     // source CGGRModule's input-file-defined bead types (BeadType keyword) and the actual simulated

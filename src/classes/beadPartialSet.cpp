@@ -8,6 +8,7 @@
 #include "items/deserialisers.h"
 #include "items/serialisers.h"
 #include "math/constants.h"
+#include "math/interpolator.h"
 #include "templates/algorithms.h"
 #include <algorithm>
 #include <cmath>
@@ -41,6 +42,8 @@ void BeadPartialSet::setUpPartials(std::vector<std::string> beadTypeNames)
     total_.clear();
     boundTotal_.clear();
     unboundTotal_.clear();
+
+    beadTypePopulations_.assign(nTypes, 0);
 
     nFramesAccumulated_ = 0;
     fingerprint_ = "NO_FINGERPRINT";
@@ -349,6 +352,42 @@ const std::vector<int> &BeadPartialSet::beadTypePopulations() const { return bea
 int BeadPartialSet::totalBeadPopulation() const
 {
     return std::accumulate(beadTypePopulations_.begin(), beadTypePopulations_.end(), 0);
+}
+
+bool BeadPartialSet::addPartials(const BeadPartialSet &source, double weighting)
+{
+    auto sourceNTypes = source.nBeadTypes();
+    for (auto sourceI = 0; sourceI < sourceNTypes; ++sourceI)
+    {
+        auto localI = indexOf(source.beadTypeNames()[sourceI]);
+        if (!localI)
+            return Messenger::error("BeadPartialSet::addPartials - bead type '{}' not present in this set.\n",
+                                    source.beadTypeNames()[sourceI]);
+
+        // Accumulate (unweighted) bead-type populations - these are raw instance counts, not
+        // densities, so combining several Configurations' results means summing them directly
+        // rather than applying the density-weighted "weighting" factor used for the partials below
+        beadTypePopulations_[*localI] += source.beadTypePopulations()[sourceI];
+
+        for (auto sourceJ = sourceI; sourceJ < sourceNTypes; ++sourceJ)
+        {
+            auto localJ = indexOf(source.beadTypeNames()[sourceJ]);
+            if (!localJ)
+                return Messenger::error("BeadPartialSet::addPartials - bead type '{}' not present in this set.\n",
+                                        source.beadTypeNames()[sourceJ]);
+
+            auto lo = std::min(*localI, *localJ), hi = std::max(*localI, *localJ);
+            Interpolator::addInterpolated(source.partial(sourceI, sourceJ), partials_[{lo, hi}], weighting);
+            Interpolator::addInterpolated(source.boundPartial(sourceI, sourceJ), boundPartials_[{lo, hi}], weighting);
+            Interpolator::addInterpolated(source.unboundPartial(sourceI, sourceJ), unboundPartials_[{lo, hi}], weighting);
+        }
+    }
+
+    Interpolator::addInterpolated(source.total(), total_, weighting);
+    Interpolator::addInterpolated(source.boundTotal(), boundTotal_, weighting);
+    Interpolator::addInterpolated(source.unboundTotal(), unboundTotal_, weighting);
+
+    return true;
 }
 
 /*

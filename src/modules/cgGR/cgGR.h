@@ -32,7 +32,15 @@ class SpeciesSite;
 //
 // A deliberate scope cut from GRModule (logged in DECISION_LOG.md): this module uses a simple
 // double loop only (no cell-list acceleration) since bead counts are expected to be far smaller
-// than atom counts after coarse-graining, and supports a single target Configuration.
+// than atom counts after coarse-graining.
+//
+// Multi-Configuration summing (several target Configurations combined into one result) has no
+// MuSSIC analog at all - MuSSIC always processes a single trajectory - but is supported anyway for
+// parity with Dissolve's own GRModule, mirroring its exact combination convention
+// (GRModule::sumUnweightedGR()/effectiveDensity(): each Configuration's already-normalised g(r) is
+// density-weighted-averaged together, not raw histogram counts pooled - see
+// docs/ai-port/DECISION_LOG.md multi-config entry). "Configuration" accepts one or more names
+// (ConfigurationVectorKeyword), so existing single-Configuration input files are unaffected.
 class CGGRModule : public Module
 {
     public:
@@ -43,8 +51,8 @@ class CGGRModule : public Module
      * Definition
      */
     private:
-    // Target configuration
-    Configuration *targetConfiguration_{nullptr};
+    // Target configurations
+    std::vector<Configuration *> targetConfigurations_;
     // Bead site definitions (one SpeciesSite per bead instance; grouped into bead types by name)
     std::vector<const SpeciesSite *> beadSites_;
     // Bin width (spacing in r) to use
@@ -61,10 +69,18 @@ class CGGRModule : public Module
     // modules (CGNeutronSQModule's isotope-sample keywords) can resolve the same bead-local atom
     // type objects/raw scattering lengths this keyword cached, via atomType()/atomTypeScatteringLength()
     BeadTypeVectorKeyword *beadTypeKeyword_{nullptr};
+    // Combined effective bead number density over all target Configurations (density-weighted
+    // harmonic-mean combination, mirroring GRModule::effectiveDensity() exactly but for BEAD density
+    // rather than atomic density) - computed/cached by process(), consumed by CGSQModule for the
+    // g(r)->S(Q) Fourier transform normalisation
+    std::optional<double> effectiveDensity_;
 
     public:
-    // Return target configuration
-    Configuration *targetConfiguration() const;
+    // Return target configurations
+    const std::vector<Configuration *> &targetConfigurations() const;
+    // Return combined effective bead number density over all target Configurations (see
+    // effectiveDensity_ above) - empty until process() has run at least once
+    std::optional<double> effectiveDensity() const;
     // Return bead type definitions (empty if not defined via the BeadTypes keyword)
     const std::vector<std::shared_ptr<BeadType>> &beadTypes() const;
     // Return the bead-local atom type object for the given label, if the BeadType keyword defined

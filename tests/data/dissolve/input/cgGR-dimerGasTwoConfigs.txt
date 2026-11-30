@@ -1,0 +1,108 @@
+#------------------------#
+#     Define Species     #
+#------------------------#
+
+Species 'Dimer'
+  # Atoms - positions are placeholders, immediately overwritten by ImportTrajectory
+  Atom    1    H     0.0    0.0    0.0   'XA'
+  Atom    2    H     1.0    0.0    0.0   'XB'
+
+  # Bond - required for species connectivity; not physically meaningful since positions are
+  # immediately overwritten by ImportTrajectory and no MD/energy evaluation is performed
+  Bond  1  2  Harmonic  1000.0  3.0
+
+  # Analysis Sites - one per bead; site name is the bead-type identity used by CGGR/CGSQ
+  Site  'BA'
+    Origin  1
+  EndSite
+  Site  'BB'
+    Origin  2
+  EndSite
+EndSpecies
+
+#------------------------#
+#     Pair Potentials    #
+#------------------------#
+
+PairPotentials
+  Range  15.000000
+  Delta  0.050000
+  ManualChargeSource  True
+  IncludeCoulomb  False
+  ForceChargeSource  True
+  Parameters  'XA'  H  0.0  LJGeometric  0.0  0.0
+  Parameters  'XB'  H  0.0  LJGeometric  0.0  0.0
+EndPairPotentials
+
+#------------------------#
+#  Define Configuration  #
+#------------------------#
+
+# Two IDENTICAL Configurations (same species population/box, same trajectory file imported into
+# each independently) - used to self-consistency-check CGGRModule's multi-Configuration summing
+# (no MuSSIC analog, see cgGR.h class comment): combining two identical Configurations must
+# reproduce EXACTLY the same combined g(r) as the single-Configuration case (cgGR-dimerGas.txt),
+# since both Configurations contribute the same bead density and the same per-frame histograms.
+
+Configuration  'Bulk'
+  Generator
+    Box
+      Lengths  40.0  40.0  40.0
+    EndBox
+    Add
+      Population  200
+      Species  'Dimer'
+      BoxAction  None
+    EndAdd
+  EndGenerator
+EndConfiguration
+
+Configuration  'Bulk2'
+  Generator
+    Box
+      Lengths  40.0  40.0  40.0
+    EndBox
+    Add
+      Population  200
+      Species  'Dimer'
+      BoxAction  None
+    EndAdd
+  EndGenerator
+EndConfiguration
+
+#------------------------#
+#   Define Processing    #
+#------------------------#
+
+Layer  'Processing'
+
+  # Trajectory Processing - same synthetic bead trajectory (tests/music-reference/cg_dimer_gas/)
+  # imported independently into both Configurations
+  Module  ImportTrajectory  'Import01'
+    Configuration  'Bulk'
+    Format  xyz  'cg-port/cg_dimer_gas.xyz'
+    EndFormat
+  EndModule
+
+  Module  ImportTrajectory  'Import02'
+    Configuration  'Bulk2'
+    Format  xyz  'cg-port/cg_dimer_gas.xyz'
+    EndFormat
+  EndModule
+
+  Module  CGGR  'CGGR01'
+    Configuration  'Bulk'  'Bulk2'
+    BeadSites  Dimer  'BA'  Dimer  'BB'
+    Range  20.0
+    BinWidth  0.2
+  EndModule
+
+  Module  CGSQ  'CGSQ01'
+    SourceCGGR  'CGGR01'
+    QMin  0.31733259127169627
+    QMax  10.0
+    QDelta  0.02
+    WindowFunction  None
+  EndModule
+
+EndLayer

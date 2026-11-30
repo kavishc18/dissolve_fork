@@ -3,15 +3,20 @@
 
 #include "modules/cgGR/cgGR.h"
 #include "keywords/beadTypeVector.h"
-#include "keywords/configuration.h"
+#include "keywords/configurationVector.h"
 #include "keywords/double.h"
 #include "keywords/optionalDouble.h"
 #include "keywords/speciesSiteVector.h"
 
 CGGRModule::CGGRModule() : Module(ModuleTypes::CGGR)
 {
-    keywords_.addTarget<ConfigurationKeyword>("Configuration", "Set target configuration for the module",
-                                              targetConfiguration_);
+    // Keyword name deliberately kept singular ("Configuration", not "Configurations" as GRModule
+    // itself uses) for backward compatibility with every existing single-Configuration input file in
+    // this port - ConfigurationVectorKeyword accepts one name just as readily as several, so
+    // "Configuration 'Bulk'" continues to parse identically either way.
+    keywords_.addTarget<ConfigurationVectorKeyword>(
+        "Configuration", "Set target configuration(s) for the module - several can be summed together",
+        targetConfigurations_);
 
     keywords_.setOrganisation("Options", "Bead Sites");
     keywords_.add<SpeciesSiteVectorKeyword>(
@@ -30,8 +35,11 @@ CGGRModule::CGGRModule() : Module(ModuleTypes::CGGR)
                                          "Use Half Cell Range");
 }
 
-// Return target configuration
-Configuration *CGGRModule::targetConfiguration() const { return targetConfiguration_; }
+// Return target configurations
+const std::vector<Configuration *> &CGGRModule::targetConfigurations() const { return targetConfigurations_; }
+
+// Return combined effective bead number density over all target Configurations
+std::optional<double> CGGRModule::effectiveDensity() const { return effectiveDensity_; }
 
 // Return bead type definitions (empty if not defined via the BeadTypes keyword)
 const std::vector<std::shared_ptr<BeadType>> &CGGRModule::beadTypes() const { return beadTypes_; }
