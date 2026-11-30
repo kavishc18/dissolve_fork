@@ -13,6 +13,8 @@
 #include <vector>
 
 // Forward Declarations
+class AtomType;
+class BeadTypeVectorKeyword;
 class Configuration;
 class SpeciesSite;
 
@@ -55,30 +57,44 @@ class CGGRModule : public Module
     // full programmatic API). CGSQModule/CGNeutronSQModule access these via beadTypes(), rather
     // than each needing their own copy or keyword.
     std::vector<std::shared_ptr<BeadType>> beadTypes_;
+    // The BeadType keyword instance itself (owned by keywords_, not this pointer) - kept so other
+    // modules (CGNeutronSQModule's isotope-sample keywords) can resolve the same bead-local atom
+    // type objects/raw scattering lengths this keyword cached, via atomType()/atomTypeScatteringLength()
+    BeadTypeVectorKeyword *beadTypeKeyword_{nullptr};
 
     public:
     // Return target configuration
     Configuration *targetConfiguration() const;
     // Return bead type definitions (empty if not defined via the BeadTypes keyword)
     const std::vector<std::shared_ptr<BeadType>> &beadTypes() const;
+    // Return the bead-local atom type object for the given label, if the BeadType keyword defined
+    // any bead type using it
+    std::shared_ptr<AtomType> atomType(std::string_view label) const;
+    // Return the raw (fm, pre-x0.1-conversion) scattering length recorded for the given label, if any
+    std::optional<double> atomTypeScatteringLength(std::string_view label) const;
 
     /*
      * Radius Derivation (Slice 6 - see BeadType's "Radius Derivation" section for context)
      *
-     * Both of these are opt-in, programmatic-only setup steps (same scope cut as BeadWeights -
-     * no input-file keyword wiring yet, see docs/ai-port/DECISION_LOG.md). Accumulation happens
-     * incrementally, once per frame processed, alongside the normal g(r) binning; the supplied
-     * BeadType objects' radius_ is only authoritative once finalised by the caller (e.g. after
-     * the last iteration) via BeadType::finaliseRmsdRadius()/finaliseBondedRadius() - reading
-     * radius()/formFactorAt() mid-run reflects a still-converging estimate, not a wrong one (the
-     * accumulator only ever adds samples, so it converges monotonically towards the same answer
-     * MuSSIC's own single-pass-then-finalise approach would give after the same frames).
+     * Accumulation happens incrementally, once per frame processed, alongside the normal g(r)
+     * binning, and the radius is automatically re-finalised every frame too (see process()) - so
+     * radius()/formFactorAt() always reflect the best estimate available so far, converging
+     * monotonically towards the same answer MuSSIC's own single-pass-then-finalise approach would
+     * give after the same frames. Targets can be registered two ways: explicitly via
+     * setRmsdRadiusTargets()/setBondedRadiusTargets() (the fully-programmatic path used by this
+     * port's own tests), or automatically for any BeadType defined via the BeadType keyword with
+     * radius RMSD/Bonded (see keywords/beadTypeVector.h) - process() auto-wires the latter once,
+     * on first call, merging into the same maps.
      */
     private:
     // Bead types (by name) to accumulate RMSD-derived radius samples into, if set
     std::map<std::string, std::shared_ptr<BeadType>> rmsdRadiusTargets_;
     // Bead types (by name) to accumulate bonded-average-derived radius samples into, if set
     std::map<std::string, std::shared_ptr<BeadType>> bondedRadiusTargets_;
+    // Whether beadTypes_ has already been scanned for RMSD/Bonded radius-mode entries and merged
+    // into the maps above (see process()) - only needs doing once, since beadTypes_ doesn't change
+    // after keyword parsing
+    bool radiusTargetsAutoWired_{false};
 
     public:
     // Set bead types that should accumulate RMSD-derived radius samples each frame processed

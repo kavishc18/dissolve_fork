@@ -18,6 +18,18 @@ BeadTypeVectorKeyword::BeadTypeVectorKeyword(std::vector<std::shared_ptr<BeadTyp
 std::vector<std::shared_ptr<BeadType>> &BeadTypeVectorKeyword::data() { return data_; }
 const std::vector<std::shared_ptr<BeadType>> &BeadTypeVectorKeyword::data() const { return data_; }
 
+std::shared_ptr<AtomType> BeadTypeVectorKeyword::atomTypeByLabel(std::string_view label) const
+{
+    auto it = atomTypeCache_.find(label);
+    return it == atomTypeCache_.end() ? nullptr : it->second;
+}
+
+std::optional<double> BeadTypeVectorKeyword::atomTypeScatteringLength(std::string_view label) const
+{
+    auto it = scatteringLengthCache_.find(label);
+    return it == scatteringLengthCache_.end() ? std::optional<double>() : it->second;
+}
+
 /*
  * Construction
  */
@@ -51,6 +63,26 @@ std::string_view beadFormFactorToKeyword(Functions1D::Form form)
             return "None";
     }
 }
+
+// Reconstruct the radius token that would reproduce this bead type's current state: "RMSD"/
+// "Bonded" for those modes (the numeric radius() is just a still-converging/placeholder value for
+// them, not what a re-read of this line should request), otherwise the plain numeric value. Note:
+// the literal "Unbonded" heuristic cannot be distinguished from a plain number after construction
+// (BeadType doesn't track that it originated that way, only RMSD/Bonded get a RadiusMode) - so a
+// bead defined with "Unbonded" round-trips as its resolved number instead, which is harmless since
+// recomputing from the same composition gives the identical value either way.
+std::string radiusToken(const BeadType &beadType)
+{
+    switch (beadType.radiusMode())
+    {
+        case BeadType::RadiusMode::RMSD:
+            return "RMSD";
+        case BeadType::RadiusMode::Bonded:
+            return "Bonded";
+        default:
+            return std::format("{}", beadType.radius());
+    }
+}
 } // namespace
 
 std::shared_ptr<BeadType> BeadTypeVectorKeyword::buildBeadType(
@@ -59,12 +91,18 @@ std::shared_ptr<BeadType> BeadTypeVectorKeyword::buildBeadType(
 {
     auto beadType = std::make_shared<BeadType>(name);
 
-    // Radius - either a direct numeric value, or the "Unbonded" heuristic (0.2 Angstroms x atom
-    // count, resolvable immediately since it only depends on composition - see BeadType's "Radius
-    // Derivation" section; the RMSD/bonded-average modes need per-frame trajectory accumulation and
-    // so are not available through this keyword, see class header comment)
+    // Radius - a direct numeric value, the "Unbonded" heuristic (0.2 Angstroms x atom count,
+    // resolvable immediately since it only depends on composition - see BeadType's "Radius
+    // Derivation" section), or "RMSD"/"Bonded" to request per-frame trajectory-derived radius
+    // (CGGRModule auto-registers any bead type requesting these modes into its own
+    // rmsdRadiusTargets_/bondedRadiusTargets_ maps and keeps the radius up to date every frame - see
+    // CGGRModule::process()).
     if (DissolveSys::sameString(radiusToken, "Unbonded"))
         beadType->setRadiusFromUnbondedHeuristic();
+    else if (DissolveSys::sameString(radiusToken, "RMSD"))
+        beadType->setRadiusMode(BeadType::RadiusMode::RMSD);
+    else if (DissolveSys::sameString(radiusToken, "Bonded"))
+        beadType->setRadiusMode(BeadType::RadiusMode::Bonded);
     else
     {
         try
@@ -73,9 +111,9 @@ std::shared_ptr<BeadType> BeadTypeVectorKeyword::buildBeadType(
         }
         catch (...)
         {
-            errorMessage = std::format(
-                "BeadType '{}': '{}' is not a valid radius (expected a number, or the literal 'Unbonded').\n", name,
-                radiusToken);
+            errorMessage = std::format("BeadType '{}': '{}' is not a valid radius (expected a number, or one of the "
+                                       "literals 'Unbonded', 'RMSD', 'Bonded').\n",
+                                       name, radiusToken);
             return nullptr;
         }
     }
@@ -168,8 +206,8 @@ bool BeadTypeVectorKeyword::serialise(LineParser &parser, std::string_view keywo
 {
     for (auto &beadType : data_)
     {
-        std::string line = std::format("{}{}  '{}'  {}  {}", prefix, keywordName, beadType->name(), beadType->radius(),
-                                       beadFormFactorToKeyword(beadType->formFactor()));
+        std::string line = std::format("{}{}  '{}'  {}  {}", prefix, keywordName, beadType->name(),
+                                       radiusToken(*beadType), beadFormFactorToKeyword(beadType->formFactor()));
         for (auto &component : beadType->components())
         {
             auto it = scatteringLengthCache_.find(std::string(component.atomType->name()));
@@ -198,7 +236,7 @@ SerialisedValue BeadTypeVectorKeyword::serialise() const
                                                     {"count", component.count}});
                           }
                           return {{"name", std::string(beadType->name())},
-                                  {"radius", beadType->radius()},
+                                  {"radius", radiusToken(*beadType)},
                                   {"formFactor", std::string(beadFormFactorToKeyword(beadType->formFactor()))},
                                   {"components", components}};
                       });
@@ -210,7 +248,7 @@ void BeadTypeVectorKeyword::deserialise(const SerialisedValue &node, const CoreD
             [this](const auto &item)
             {
                 auto name = toml::find<std::string>(item, "name");
-                auto radius = toml::find<double>(item, "radius");
+                auto radius = toml::find<std::string>(item, "radius");
                 auto formFactor = toml::find<std::string>(item, "formFactor");
 
                 std::vector<std::tuple<std::string, double, int>> components;
@@ -220,7 +258,7 @@ void BeadTypeVectorKeyword::deserialise(const SerialisedValue &node, const CoreD
                                             toml::find<int>(componentNode, "count"));
 
                 std::string errorMessage;
-                auto beadType = buildBeadType(name, std::format("{}", radius), formFactor, components, errorMessage);
+                auto beadType = buildBeadType(name, radius, formFactor, components, errorMessage);
                 if (!beadType)
                     throw toml::type_error(errorMessage, item.location());
 

@@ -14,17 +14,23 @@
 // Keyword managing a vector of BeadTypes, defined directly in an input file (Slice "keyword
 // wiring" - see docs/ai-port/DECISION_LOG.md). Each keyword line defines one bead type:
 //
-//   BeadType  '<name>'  <radius|Unbonded>  <None|Gaussian|UniformSphere>  (<AtomLabel> <ScatteringLength,fm> <Count>)...
+//   BeadType  '<name>'  <radius|Unbonded|RMSD|Bonded>  <None|Gaussian|UniformSphere>  (<AtomLabel> <ScatteringLength,fm> <Count>)...
 //
-// e.g. BeadType  'BA'  2.0  Gaussian  AT1  5.0  3
-//      BeadType  'BB'  2.5  None      AT1  5.0  2  AT2  3.0  4
+// e.g. BeadType  'BA'  2.0   Gaussian  AT1  5.0  3
+//      BeadType  'BB'  RMSD  None      AT1  5.0  2  AT2  3.0  4
 //
-// Deliberately narrower than the full programmatic BeadType/IsotopeSample API this port's test
-// suite uses: scope-cut to a direct numeric radius (or the "Unbonded" heuristic, resolvable at
-// parse time) - the RMSD-derived and bonded-average-derived radius modes (Slice 6) need per-frame
-// trajectory accumulation and so remain programmatic-only (CGGRModule::setRmsdRadiusTargets()/
-// setBondedRadiusTargets()), as does isotope-mixing (Slice 8/9, BeadWeights::applyIsotopeSample()/
-// applyIntramolecularIsotopeSample()) - both explicitly documented, deferred gaps, not oversights.
+// "RMSD"/"Bonded" request the two trajectory-derived radius modes (Slice 6): CGGRModule detects
+// any bead type requesting them (BeadType::radiusMode()) and automatically registers it into its
+// own rmsdRadiusTargets_/bondedRadiusTargets_ accumulators, re-finalising the radius every frame -
+// no separate CGGRModule::setRmsdRadiusTargets()/setBondedRadiusTargets() call needed when driven
+// by this keyword (those methods remain available for the fully-programmatic path too).
+//
+// Isotope-mixing self-term/pooling (Slice 8) can now be wired up too (see CGNeutronSQModule's own
+// IsotopeSampleName/AlternateScatteringLength/IsotopeFraction keywords), using
+// atomTypeScatteringLength() below to resolve the SAME atom-label objects/raw lengths this keyword
+// already cached. The INTRAMOLECULAR cross-term mixing (Slice 9,
+// BeadWeights::applyIntramolecularIsotopeSample()) remains programmatic-only - an explicitly
+// documented, deferred gap, not an oversight (see docs/ai-port/DECISION_LOG.md).
 //
 // "Gaussian" here deliberately maps to Functions1D::Form::GaussianBeadFormFactor (MuSSIC's bead
 // form factor, added in Slice 3/6), NOT Dissolve's own pre-existing Functions1D::Form::Gaussian
@@ -60,6 +66,12 @@ class BeadTypeVectorKeyword : public KeywordBase
     // Return reference to data vector
     std::vector<std::shared_ptr<BeadType>> &data();
     const std::vector<std::shared_ptr<BeadType>> &data() const;
+    // Return the bead-local atom type object for the given label, if any bead type defined via this
+    // keyword uses it (for other keywords, e.g. CGNeutronSQModule's isotope-sample ones, that need
+    // to reference the SAME object identity rather than creating their own)
+    std::shared_ptr<AtomType> atomTypeByLabel(std::string_view label) const;
+    // Return the raw (fm, pre-x0.1-conversion) scattering length recorded for the given label, if any
+    std::optional<double> atomTypeScatteringLength(std::string_view label) const;
 
     /*
      * Construction

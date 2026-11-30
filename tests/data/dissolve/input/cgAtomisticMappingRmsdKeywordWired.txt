@@ -1,0 +1,105 @@
+#------------------------#
+#     Define Species     #
+#------------------------#
+
+# Nonamer: 9 real atoms, two coarse-grained beads - BA (atoms 1-3) and
+# BB (atoms 4-9) - see cgAtomisticMapping.txt for the original (programmatic-setup) version of
+# this test. Positions are placeholders, immediately overwritten by ImportTrajectory.
+Species 'Nonamer'
+  Atom    1    H     0.0    0.0    0.0   'MA'
+  Atom    2    H     0.1    0.0    0.0   'MA'
+  Atom    3    H     0.2    0.0    0.0   'MA'
+  Atom    4    H     3.0    0.0    0.0   'MA'
+  Atom    5    H     3.1    0.0    0.0   'MA'
+  Atom    6    H     3.2    0.0    0.0   'MB'
+  Atom    7    H     3.3    0.0    0.0   'MB'
+  Atom    8    H     3.4    0.0    0.0   'MB'
+  Atom    9    H     3.5    0.0    0.0   'MB'
+
+  Bond  1  2  Harmonic  1000.0  1.0
+  Bond  2  3  Harmonic  1000.0  1.0
+  Bond  3  4  Harmonic  1000.0  1.0
+  Bond  4  5  Harmonic  1000.0  1.0
+  Bond  5  6  Harmonic  1000.0  1.0
+  Bond  6  7  Harmonic  1000.0  1.0
+  Bond  7  8  Harmonic  1000.0  1.0
+  Bond  8  9  Harmonic  1000.0  1.0
+
+  Site  'BA'
+    Origin  1  2  3
+  EndSite
+  Site  'BB'
+    Origin  4  5  6  7  8  9
+  EndSite
+EndSpecies
+
+#------------------------#
+#     Pair Potentials    #
+#------------------------#
+
+PairPotentials
+  Range  15.000000
+  Delta  0.050000
+  ManualChargeSource  True
+  IncludeCoulomb  False
+  ForceChargeSource  True
+  Parameters  'MA'  H  0.0  LJGeometric  0.0  0.0
+  Parameters  'MB'  H  0.0  LJGeometric  0.0  0.0
+EndPairPotentials
+
+#------------------------#
+#  Define Configuration  #
+#------------------------#
+
+Configuration  'Bulk'
+  Generator
+    Box
+      Lengths  40.0  40.0  40.0
+    EndBox
+    Add
+      Population  200
+      Species  'Nonamer'
+      BoxAction  None
+    EndAdd
+  EndGenerator
+EndConfiguration
+
+#------------------------#
+#   Define Processing    #
+#------------------------#
+
+Layer  'Processing'
+
+  Module  ImportTrajectory
+    Configuration  'Bulk'
+    Format  xyz  'cg-port/atomistic_mapping/atomistic_trajectory.xyz'
+    EndFormat
+  EndModule
+
+  # RMSD-derived radius, requested entirely via the BeadType keyword (no
+  # setRmsdRadiusTargets()/finaliseRmsdRadius() call anywhere in test code) - CGGRModule
+  # auto-registers and auto-finalises these every frame (see cgGR.h "Radius Derivation").
+  # Matches tests/music-reference/cg_atomistic_mapping_gaussian/input.dat (form_factor: Gaussian,
+  # run_type: compare_CG_atomistic): BA = 3xAT1, BB = 2xAT1 + 4xAT2, b(AT1)=5.0 fm, b(AT2)=3.0 fm.
+  Module  CGGR  'CGGR01'
+    Configuration  'Bulk'
+    BeadSites  Nonamer  'BA'  Nonamer  'BB'
+    BeadType  'BA'  RMSD  Gaussian  AT1  5.0  3
+    BeadType  'BB'  RMSD  Gaussian  AT1  5.0  2  AT2  3.0  4
+    Range  20.0
+    BinWidth  0.2
+  EndModule
+
+  Module  CGSQ  'CGSQ01'
+    SourceCGGR  'CGGR01'
+    QMin  0.31733259127169627
+    QMax  10.0
+    QDelta  0.02
+    WindowFunction  None
+  EndModule
+
+  Module  CGNeutronSQ  'CGNeutronSQ01'
+    SourceCGSQ  'CGSQ01'
+  EndModule
+
+EndLayer

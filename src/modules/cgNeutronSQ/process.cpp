@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Team Dissolve and contributors
 
 #include "classes/configuration.h"
+#include "classes/isotopeSample.h"
 #include "main/dissolve.h"
 #include "module/context.h"
 #include "modules/cgGR/cgGR.h"
@@ -39,31 +40,30 @@ Module::ExecutionResult CGNeutronSQModule::process(ModuleContext &moduleContext)
     }
     const auto &unweightedsq = processingData.value<BeadPartialSet>("UnweightedSQ", sourceCGSQ_->name());
 
+    // Resolve the source CGGRModule and its accumulated bead-bead g(r), needed both for auto-building
+    // BeadWeights below and for the keyword-driven isotope sample further down
+    const auto *sourceCGGR = sourceCGSQ_->sourceCGGR();
+    if (!sourceCGGR || !sourceCGGR->targetConfiguration())
+    {
+        Messenger::error(
+            "CGNeutronSQ: The source CGSQ module has no source CGGR module (with a target Configuration).\n");
+        return ExecutionResult::Failed;
+    }
+    auto originalGRTag = std::format("{}//OriginalGR", sourceCGGR->targetConfiguration()->name());
+    if (!processingData.contains(originalGRTag, sourceCGGR->name()))
+    {
+        Messenger::error("CGNeutronSQ: Couldn't locate source CGGR bead-bead g(r).\n");
+        return ExecutionResult::Failed;
+    }
+    const auto &originalGR = processingData.value<BeadPartialSet>(originalGRTag, sourceCGGR->name());
+
     // If no BeadWeights have been configured programmatically, build them automatically from the
     // source CGGRModule's input-file-defined bead types (BeadType keyword) and the actual simulated
     // bead-type populations - mirrors how Dissolve's own NeutronWeights derives concentrations from
     // real AtomType populations rather than requiring them as separate user input (see
-    // docs/ai-port/DECISION_LOG.md keyword-wiring entry). Isotope-mixing samples remain
-    // programmatic-only (BeadWeights::applyIsotopeSample()), a documented, deferred gap.
+    // docs/ai-port/DECISION_LOG.md keyword-wiring entry).
     if (beadWeights_.nBeadTypes() == 0)
     {
-        const auto *sourceCGGR = sourceCGSQ_->sourceCGGR();
-        if (!sourceCGGR || !sourceCGGR->targetConfiguration())
-        {
-            Messenger::error("CGNeutronSQ: No bead weights set, and the source CGSQ module has no source CGGR module "
-                             "(with a target Configuration) to derive bead types and populations from.\n");
-            return ExecutionResult::Failed;
-        }
-
-        auto originalGRTag = std::format("{}//OriginalGR", sourceCGGR->targetConfiguration()->name());
-        if (!processingData.contains(originalGRTag, sourceCGGR->name()))
-        {
-            Messenger::error("CGNeutronSQ: No bead weights set, and couldn't locate source CGGR bead-bead g(r) to "
-                             "derive populations from.\n");
-            return ExecutionResult::Failed;
-        }
-        const auto &originalGR = processingData.value<BeadPartialSet>(originalGRTag, sourceCGGR->name());
-
         auto totalPopulation = originalGR.totalBeadPopulation();
         if (totalPopulation <= 0)
         {
@@ -101,6 +101,53 @@ Module::ExecutionResult CGNeutronSQModule::process(ModuleContext &moduleContext)
     }
 
     beadWeights_.calculateWeights();
+
+    // Apply the keyword-driven isotope sample (self-term mixing + exchangeable pooling, Slice 8), if
+    // one was requested via IsotopeSampleName - only needs doing once, since the sample definition
+    // doesn't change after keyword parsing. The INTRAMOLECULAR cross-term mixing (Slice 9) is not
+    // applied here - a documented, deferred gap for the keyword-driven path (see cgNeutronSQ.h).
+    if (!isotopeSampleApplied_ && !isotopeSampleName_.empty())
+    {
+        IsotopeSample sample;
+        sample.setName(isotopeSampleName_);
+        sample.setAlternateScatteringLength(isotopeAlternateScatteringLength_ * 0.1);
+
+        for (auto &entry : isotopeFractions_)
+        {
+            auto atomType = sourceCGGR->atomType(entry.label);
+            if (!atomType)
+            {
+                Messenger::error("CGNeutronSQ: IsotopeFraction refers to atom label '{}', but no BeadType "
+                                 "definition on the source CGGR module uses it.\n",
+                                 entry.label);
+                return ExecutionResult::Failed;
+            }
+            sample.setFraction(atomType, entry.natural, entry.isotope);
+            if (entry.exchangeable)
+                sample.setExchangeable(atomType, true);
+        }
+
+        std::vector<int> beadTypePopulations(beadWeights_.nBeadTypes());
+        for (auto i = 0; i < beadWeights_.nBeadTypes(); ++i)
+        {
+            auto populationIndex = originalGR.indexOf(beadWeights_.beadType(i)->name());
+            if (!populationIndex)
+            {
+                Messenger::error("CGNeutronSQ: Bead type '{}' was not found in the source CGGR data while applying "
+                                 "the isotope sample.\n",
+                                 beadWeights_.beadType(i)->name());
+                return ExecutionResult::Failed;
+            }
+            beadTypePopulations[i] = originalGR.beadTypePopulations()[*populationIndex];
+        }
+
+        auto rawScatteringLength = [sourceCGGR](const std::shared_ptr<AtomType> &atomType)
+        { return sourceCGGR->atomTypeScatteringLength(atomType->name()).value() * 0.1; };
+
+        beadWeights_.applyIsotopeSample(sample, beadTypePopulations, rawScatteringLength);
+
+        isotopeSampleApplied_ = true;
+    }
 
     if (unweightedsq.beadTypeNames() != beadWeights_.beadTypeNames())
     {

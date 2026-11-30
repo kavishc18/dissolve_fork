@@ -145,6 +145,10 @@ double BeadType::formFactorAt(double q) const
 
 void BeadType::setRadiusFromUnbondedHeuristic() { radius_ = totalAtomCount() * 0.2; }
 
+void BeadType::setRadiusMode(RadiusMode mode) { radiusMode_ = mode; }
+
+BeadType::RadiusMode BeadType::radiusMode() const { return radiusMode_; }
+
 void BeadType::accumulateRmsdSample(double rms)
 {
     rmsdSum_ += rms;

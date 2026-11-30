@@ -331,4 +331,40 @@ TEST_F(CGIsotopeMixingTest, DimerGasIntramolecularMixing)
                                                 Error::ErrorType::RMSEError));
 }
 
+// Same self-term isotope-mixing validation as MonomerGasSelfScatteringMixing above, but requested
+// entirely via keyword (IsotopeSampleName/AlternateScatteringLength/IsotopeFraction on
+// CGNeutronSQModule, BeadType on CGGRModule - see keywords/isotopeFractionVector.h and
+// keywords/beadTypeVector.h) instead of constructing BeadType/BeadWeights/IsotopeSample objects by
+// hand and calling applyIsotopeSample() programmatically. Only the "HD" (partially-mixed) sample is
+// checked here, since that's the case that actually exercises the mix_flag==1 self-term split - the
+// unmixed "H" case is already covered by the keyword-wiring test for plain bead definitions
+// (CGNeutronSQModuleTest.DimerGasKeywordWired).
+TEST_F(CGIsotopeMixingTest, MonomerGasSelfScatteringMixingKeywordWired)
+{
+    ASSERT_NO_THROW_VERBOSE(systemTest.setUp("dissolve/input/cgNeutronSQ-isotopeMixMonomerKeywordWired.txt"));
+
+    ASSERT_TRUE(systemTest.dissolve().iterate(3));
+
+    EXPECT_TRUE(systemTest.checkData1D(
+        "CGNeutronSQ01//WeightedSQ//Total",
+        {"cg-port/isotope_mix_monomer/HD-CG-weighted-total.sq", Data1DImportFileFormat::Data1DImportFormat::XY, 1, 2},
+        5.0e-3, Error::ErrorType::RMSEError));
+}
+
+// Same exchangeable-atom pooling validation as MonomerGasExchangeablePooling above, but requested
+// entirely via keyword (IsotopeFraction's trailing "Exchangeable" token) instead of
+// IsotopeSample::setExchangeable() calls.
+TEST_F(CGIsotopeMixingTest, MonomerGasExchangeablePoolingKeywordWired)
+{
+    ASSERT_NO_THROW_VERBOSE(systemTest.setUp("dissolve/input/cgNeutronSQ-isotopeExchangeableMonomerKeywordWired.txt"));
+
+    ASSERT_TRUE(systemTest.dissolve().iterate(3));
+
+    EXPECT_TRUE(systemTest.checkData1D(
+        "CGNeutronSQ01//WeightedSQ//Total",
+        {"cg-port/isotope_exchangeable_monomer/HD-CG-weighted-total.sq", Data1DImportFileFormat::Data1DImportFormat::XY, 1,
+         2},
+        5.0e-3, Error::ErrorType::RMSEError));
+}
+
 } // namespace UnitTest

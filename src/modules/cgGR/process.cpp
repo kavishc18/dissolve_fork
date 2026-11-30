@@ -30,6 +30,21 @@ Module::ExecutionResult CGGRModule::process(ModuleContext &moduleContext)
         return ExecutionResult::Failed;
     }
 
+    // Auto-wire any keyword-defined bead type requesting RMSD/Bonded radius derivation into the
+    // accumulator maps (see cgGR.h "Radius Derivation" and keywords/beadTypeVector.h) - done once,
+    // since beadTypes_ doesn't change after keyword parsing
+    if (!radiusTargetsAutoWired_)
+    {
+        for (auto &beadType : beadTypes_)
+        {
+            if (beadType->radiusMode() == BeadType::RadiusMode::RMSD)
+                rmsdRadiusTargets_.emplace(beadType->name(), beadType);
+            else if (beadType->radiusMode() == BeadType::RadiusMode::Bonded)
+                bondedRadiusTargets_.emplace(beadType->name(), beadType);
+        }
+        radiusTargetsAutoWired_ = true;
+    }
+
     auto *cfg = targetConfiguration_;
     const auto *box = cfg->box();
 
@@ -208,6 +223,14 @@ Module::ExecutionResult CGGRModule::process(ModuleContext &moduleContext)
                         targetJ->second->accumulateBondSample(distance);
                 }
     }
+
+    // Re-finalise every targeted bead type's radius now that this frame's samples have been added -
+    // see cgGR.h "Radius Derivation" for why this is safe to do every frame rather than only once at
+    // the end
+    for (auto &[name, beadType] : rmsdRadiusTargets_)
+        beadType->finaliseRmsdRadius();
+    for (auto &[name, beadType] : bondedRadiusTargets_)
+        beadType->finaliseBondedRadius();
 
     beadPartials.incrementFrameCount();
 

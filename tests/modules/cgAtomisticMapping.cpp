@@ -6,6 +6,7 @@
 #include "modules/cgGR/cgGR.h"
 #include "modules/cgNeutronSQ/cgNeutronSQ.h"
 #include "tests/testData.h"
+#include <algorithm>
 #include <gtest/gtest.h>
 #include <map>
 #include <memory>
@@ -183,6 +184,37 @@ TEST_F(CGAtomisticMappingTest, GaussianFormFactorWithRmsdRadius)
 
     EXPECT_TRUE(DissolveSystemTest::checkData1D(weightedsq.total(), "CGNeutronSQ (manual re-weight)//Total", reference,
                                                 referenceFormat.filename(), 4.0e-3, Error::ErrorType::RMSEError));
+}
+
+// Same RMSD-derived-radius validation as above, but requested entirely via the BeadType keyword
+// (radius "RMSD" - see keywords/beadTypeVector.h) instead of CGGRModule::setRmsdRadiusTargets().
+// CGGRModule now auto-finalises the radius every frame (not just once at the end), so unlike the
+// test above, no manual finalise()-then-re-weight workaround is needed here: by the time
+// CGNeutronSQ01 processes frame 3 (within the same iteration as CGGR01's frame-3 finalisation),
+// its own internally-computed "WeightedSQ" already reflects the fully-converged 3-frame radius.
+TEST_F(CGAtomisticMappingTest, RmsdRadiusKeywordWired)
+{
+    ASSERT_NO_THROW_VERBOSE(systemTest.setUp("dissolve/input/cgAtomisticMappingRmsdKeywordWired.txt"));
+
+    ASSERT_TRUE(systemTest.dissolve().iterate(3));
+
+    auto *cggrModule = systemTest.getModule<CGGRModule>("CGGR01");
+    auto baIt = std::find_if(cggrModule->beadTypes().begin(), cggrModule->beadTypes().end(),
+                             [](const auto &bt) { return bt->name() == "BA"; });
+    auto bbIt = std::find_if(cggrModule->beadTypes().begin(), cggrModule->beadTypes().end(),
+                             [](const auto &bt) { return bt->name() == "BB"; });
+    ASSERT_NE(baIt, cggrModule->beadTypes().end());
+    ASSERT_NE(bbIt, cggrModule->beadTypes().end());
+
+    EXPECT_EQ((*baIt)->rmsdSampleCount(), 600);
+    EXPECT_EQ((*bbIt)->rmsdSampleCount(), 600);
+    EXPECT_TRUE(DissolveSystemTest::checkDouble("BA RMSD radius", (*baIt)->radius(), 0.23690901094873121, 1.0e-6));
+    EXPECT_TRUE(DissolveSystemTest::checkDouble("BB RMSD radius", (*bbIt)->radius(), 0.27404582633945135, 1.0e-6));
+
+    EXPECT_TRUE(systemTest.checkData1D(
+        "CGNeutronSQ01//WeightedSQ//Total",
+        {"cg-port/atomistic_mapping_gaussian/H-CG-weighted-total.sq", Data1DImportFileFormat::Data1DImportFormat::XY, 1, 2},
+        4.0e-3, Error::ErrorType::RMSEError));
 }
 
 } // namespace UnitTest

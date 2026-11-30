@@ -5,7 +5,10 @@
 
 #include "classes/beadPartialSet.h"
 #include "classes/beadWeights.h"
+#include "keywords/isotopeFractionVector.h"
 #include "module/module.h"
+#include <string>
+#include <vector>
 
 // Forward Declarations
 class CGSQModule;
@@ -28,10 +31,19 @@ class CGSQModule;
 //   CGSQModule deliberately does not apply any form factor, since MuSSIC itself only applies
 //   it here, at the weighted stage.
 //
-// Bead type definitions (composition, scattering lengths, radius, form factor) are not yet
-// wired through the input-file keyword system (same scope cut as BeadType/BeadWeights in
-// Slice 1) - set programmatically via setBeadWeights() after construction, before the module
-// is first processed. Wiring this through real input-file keywords is deferred to a later pass.
+// Bead type definitions (composition, scattering lengths, radius, form factor) can be set either
+// programmatically via setBeadWeights() (the fully-manual path, still available and used by this
+// port's earlier tests), or automatically: if no BeadWeights have been configured when process()
+// first runs, BeadWeights are auto-built from the source CGGRModule's BeadType keyword definitions
+// and the actual simulated bead-type populations (mirroring how Dissolve's own NeutronWeights
+// derives concentrations from real AtomType populations, not separate user input - see
+// docs/ai-port/DECISION_LOG.md keyword-wiring entry).
+//
+// Isotope-mixing self-term/pooling (Slice 8) can also be requested entirely via keyword
+// (IsotopeSampleName/AlternateScatteringLength/IsotopeFraction below) - process() applies it
+// automatically once, the same way BeadWeights itself is auto-built. The INTRAMOLECULAR cross-term
+// mixing (Slice 9, BeadWeights::applyIntramolecularIsotopeSample()) remains programmatic-only - an
+// explicitly documented, deferred gap, not an oversight.
 class CGNeutronSQModule : public Module
 {
     public:
@@ -44,9 +56,24 @@ class CGNeutronSQModule : public Module
     private:
     // Source module for unweighted bead-bead S(Q)
     const CGSQModule *sourceCGSQ_{nullptr};
-    // Bead-type weights (composition, scattering lengths, concentrations) - set programmatically,
-    // not yet via keywords (see class comment)
+    // Bead-type weights (composition, scattering lengths, concentrations) - set programmatically via
+    // setBeadWeights(), or auto-built by process() from the source CGGRModule's keyword-defined bead
+    // types and the actual simulated populations (see class comment)
     BeadWeights beadWeights_;
+    // Isotope sample name (keyword-driven isotope mixing, see class comment) - empty means "no
+    // isotope mixing requested via keyword" (the programmatic BeadWeights::applyIsotopeSample() path
+    // remains independently available regardless of this)
+    std::string isotopeSampleName_;
+    // Alternate (isotope-substituted) scattering length for the keyword-driven isotope sample -
+    // MuSSIC's single, system-wide bc(ntypes+1), see classes/isotopeSample.h
+    double isotopeAlternateScatteringLength_{0.0};
+    // Per-AtomType-label (natural, isotope, exchangeable) declarations for the keyword-driven
+    // isotope sample
+    std::vector<IsotopeFractionEntry> isotopeFractions_;
+    // Whether the keyword-driven isotope sample (if any) has already been applied - only needs
+    // doing once, since isotopeSampleName_/isotopeAlternateScatteringLength_/isotopeFractions_ don't
+    // change after keyword parsing
+    bool isotopeSampleApplied_{false};
 
     public:
     // Return source CGSQ module

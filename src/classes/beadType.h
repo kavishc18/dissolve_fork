@@ -189,6 +189,28 @@ class BeadType
     // Set radius via MuSSIC's undocumented "unbonded" heuristic (0.2 Angstroms x atom count)
     void setRadiusFromUnbondedHeuristic();
 
+    // How this bead type's radius should be kept up to date automatically by whatever processes
+    // the trajectory (CGGRModule) - lets input-file keyword wiring (see keywords/beadTypeVector.h)
+    // request RMSD/bonded-average derivation without the caller needing to separately register the
+    // bead type in CGGRModule's rmsdRadiusTargets_/bondedRadiusTargets_ maps itself. Fixed/Unbonded
+    // radii are resolved immediately and never need auto-updating, so they are not represented here.
+    enum class RadiusMode
+    {
+        Fixed,  /* setRadius()/setRadiusFromUnbondedHeuristic() already called; nothing more to do */
+        RMSD,   /* needs CGGRModule to accumulate+finalise via accumulateRmsdSample()/finaliseRmsdRadius() */
+        Bonded  /* needs CGGRModule to accumulate+finalise via accumulateBondSample()/finaliseBondedRadius() */
+    };
+
+    private:
+    // Requested radius-derivation mode - see RadiusMode above
+    RadiusMode radiusMode_{RadiusMode::Fixed};
+
+    public:
+    // Set requested radius-derivation mode
+    void setRadiusMode(RadiusMode mode);
+    // Return requested radius-derivation mode
+    RadiusMode radiusMode() const;
+
     private:
     // Running accumulators for RMSD-derived radius
     double rmsdSum_{0.0};

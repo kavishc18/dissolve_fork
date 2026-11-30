@@ -6,6 +6,7 @@
 #include "modules/cgGR/cgGR.h"
 #include "modules/cgNeutronSQ/cgNeutronSQ.h"
 #include "tests/testData.h"
+#include <algorithm>
 #include <gtest/gtest.h>
 #include <map>
 #include <memory>
@@ -187,6 +188,30 @@ TEST_F(CGGRModuleTest, DimerGasRestart)
     EXPECT_TRUE(systemTest.checkData1D(
         "CGGR01//Bulk//OriginalGR//BA-BB//Bound",
         {"cg-port/CG-unweighted-BA-BB.gr", Data1DImportFileFormat::Data1DImportFormat::XY, 1, 3}, 1.0e-6));
+}
+
+// Same bonded-average-derived radius validation as BondedRadius above, but requested entirely via
+// the BeadType keyword (radius "Bonded" - see keywords/beadTypeVector.h) instead of
+// CGGRModule::setBondedRadiusTargets(). CGGRModule auto-registers and auto-finalises every frame
+// (see cgGR.h "Radius Derivation"), so no manual finaliseBondedRadius() call is needed at all here.
+TEST_F(CGGRModuleTest, BondedRadiusKeywordWired)
+{
+    ASSERT_NO_THROW_VERBOSE(systemTest.setUp("dissolve/input/cgGR-dimerGasBondedKeywordWired.txt"));
+
+    ASSERT_TRUE(systemTest.dissolve().iterate(3));
+
+    auto *cggrModule = systemTest.getModule<CGGRModule>("CGGR01");
+    auto baIt = std::find_if(cggrModule->beadTypes().begin(), cggrModule->beadTypes().end(),
+                             [](const auto &bt) { return bt->name() == "BA"; });
+    auto bbIt = std::find_if(cggrModule->beadTypes().begin(), cggrModule->beadTypes().end(),
+                             [](const auto &bt) { return bt->name() == "BB"; });
+    ASSERT_NE(baIt, cggrModule->beadTypes().end());
+    ASSERT_NE(bbIt, cggrModule->beadTypes().end());
+
+    EXPECT_EQ((*baIt)->bondSampleCount(), 600);
+    EXPECT_EQ((*bbIt)->bondSampleCount(), 600);
+    EXPECT_TRUE(DissolveSystemTest::checkDouble("BA bonded radius", (*baIt)->radius(), 1.4999999983573602, 1.0e-9));
+    EXPECT_TRUE(DissolveSystemTest::checkDouble("BB bonded radius", (*bbIt)->radius(), 1.4999999983573602, 1.0e-9));
 }
 
 } // namespace UnitTest

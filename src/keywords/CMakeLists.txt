@@ -14,6 +14,7 @@ add_library(
   fileAndFormat.cpp
   function1D.cpp
   integer.cpp
+  isotopeFractionVector.cpp
   isotopologueSet.cpp
   layer.cpp
   moduleVector.cpp
@@ -53,6 +54,7 @@ add_library(
   function1D.h
   integer.h
   interactionPotential.h
+  isotopeFractionVector.h
   isotopologueSet.h
   layer.h
   module.h

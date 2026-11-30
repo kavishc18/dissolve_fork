@@ -1,0 +1,88 @@
+#------------------------#
+#     Define Species     #
+#------------------------#
+
+Species 'Monomer'
+  # Atom - position is a placeholder, immediately overwritten by ImportTrajectory
+  Atom    1    H     0.0    0.0    0.0   'XA'
+
+  # Analysis Site - a single bead per molecule, so no intramolecular (bound) bead-bead pairs can
+  # ever occur - isolates isotope-mixing's effect on the self/single-bead scattering term from the
+  # separate intramolecular cross-term mixing mechanism, which remains programmatic-only (see
+  # keywords/isotopeFractionVector.h and src/modules/cgNeutronSQ/cgNeutronSQ.h).
+  Site  'BA'
+    Origin  1
+  EndSite
+EndSpecies
+
+#------------------------#
+#     Pair Potentials    #
+#------------------------#
+
+PairPotentials
+  Range  15.000000
+  Delta  0.050000
+  ManualChargeSource  True
+  IncludeCoulomb  False
+  ForceChargeSource  True
+  Parameters  'XA'  H  0.0  LJGeometric  0.0  0.0
+EndPairPotentials
+
+#------------------------#
+#  Define Configuration  #
+#------------------------#
+
+Configuration  'Bulk'
+  Generator
+    Box
+      Lengths  40.0  40.0  40.0
+    EndBox
+    Add
+      Population  200
+      Species  'Monomer'
+      BoxAction  None
+    EndAdd
+  EndGenerator
+EndConfiguration
+
+#------------------------#
+#   Define Processing    #
+#------------------------#
+
+Layer  'Processing'
+
+  # Trajectory Processing - same system as cgGR-isotopeMixMonomer.txt, see
+  # tests/music-reference/cg_isotope_mix_monomer/ (3 frames, 200 monomers, box 40x40x40 A)
+  Module  ImportTrajectory
+    Configuration  'Bulk'
+    Format  xyz  'cg-port/isotope_mix_monomer/cg_isotope_mix_monomer.xyz'
+    EndFormat
+  EndModule
+
+  Module  CGGR  'CGGR01'
+    Configuration  'Bulk'
+    BeadSites  Monomer  'BA'
+    BeadType  'BA'  2.0  None  AT1  5.0  3
+    Range  20.0
+    BinWidth  0.2
+  EndModule
+
+  Module  CGSQ  'CGSQ01'
+    SourceCGGR  'CGGR01'
+    QMin  0.31733259127169627
+    QMax  10.0
+    QDelta  0.02
+    WindowFunction  None
+  EndModule
+
+  # Isotope sample "HD" (AT1 70% substituted), requested entirely via keyword - matches
+  # tests/music-reference/cg_isotope_mix_monomer/input.dat sample_2 exactly. No setBeadWeights()/
+  # IsotopeSample/applyIsotopeSample() call anywhere in test code.
+  Module  CGNeutronSQ  'CGNeutronSQ01'
+    SourceCGSQ  'CGSQ01'
+    IsotopeSampleName  'HD'
+    AlternateScatteringLength  6.671
+    IsotopeFraction  AT1  0.3  0.7
+  EndModule
+
+EndLayer
