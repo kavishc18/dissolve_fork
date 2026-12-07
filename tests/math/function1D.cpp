@@ -83,7 +83,7 @@ TEST_F(Function1DTest, UnitIntegral)
 }
 
 // Hand-computed against the standard uniform-sphere form factor 3(sin(x)-x*cos(x))/x**3, used
-// for coarse-grained bead form factors (docs/ai-port/MIGRATION_DESIGN.md Increment 3).
+// for coarse-grained bead form factors (docs/ai-context/MIGRATION_DESIGN.md Increment 3).
 TEST_F(Function1DTest, UniformSphere)
 {
     Function1DWrapper f(Functions1D::Form::UniformSphere, {2.5});
@@ -103,7 +103,7 @@ TEST_F(Function1DTest, UniformSphere)
 
 // Hand-computed against MuSSIC's exact Gaussian bead form factor formula
 // (bead_size.F: FF = exp(-0.5*(Q*0.51*sigma)**2)), confirmed by reading the
-// source directly (docs/ai-port/DECISION_LOG.md Slice 6 entry) - deliberately
+// source directly (docs/ai-context/DECISION_LOG.md Slice 6 entry) - deliberately
 // a separate Form from Functions1D::Gaussian, which uses an incompatible
 // FWHM-based parameterisation (see function1D.cpp comment).
 TEST_F(Function1DTest, GaussianBeadFormFactor)

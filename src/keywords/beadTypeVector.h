@@ -12,7 +12,7 @@
 #include <vector>
 
 // Keyword managing a vector of BeadTypes, defined directly in an input file (Slice "keyword
-// wiring" - see docs/ai-port/DECISION_LOG.md). Each keyword line defines one bead type:
+// wiring" - see docs/ai-context/DECISION_LOG.md). Each keyword line defines one bead type:
 //
 //   BeadType  '<name>'  <radius|Unbonded|RMSD|Bonded>  <None|Gaussian|UniformSphere>  (<AtomLabel> <ScatteringLength,fm> <Count>)...
 //
@@ -30,7 +30,7 @@
 // atomTypeScatteringLength() below to resolve the SAME atom-label objects/raw lengths this keyword
 // already cached. The INTRAMOLECULAR cross-term mixing (Slice 9,
 // BeadWeights::applyIntramolecularIsotopeSample()) remains programmatic-only - an explicitly
-// documented, deferred gap, not an oversight (see docs/ai-port/DECISION_LOG.md).
+// documented, deferred gap, not an oversight (see docs/ai-context/DECISION_LOG.md).
 //
 // "Gaussian" here deliberately maps to Functions1D::Form::GaussianBeadFormFactor (MuSSIC's bead
 // form factor, added in Slice 3/6), NOT Dissolve's own pre-existing Functions1D::Form::Gaussian

@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MUSIC → Dissolve Port — Cost &amp; Decision Dashboard</title>
+<style>
+  .viz-root {
+    color-scheme: light;
+    --surface-1:      #fcfcfb;
+    --page:           #f9f9f7;
+    --text-primary:   #0b0b0b;
+    --text-secondary: #52514e;
+    --muted:          #898781;
+    --gridline:       #e1e0d9;
+    --baseline:       #c3c2b7;
+    --border:         rgba(11,11,11,0.10);
+    --series-1:       #2a78d6; /* blue   */
+    --series-2:       #eb6834; /* orange */
+    --series-3:       #1baf7a; /* aqua   */
+    --series-4:       #eda100; /* yellow */
+    --series-5:       #e87ba4; /* magenta*/
+    --series-6:       #008300; /* green  */
+    --series-7:       #6250d6; /* violet */
+    --series-8:       #e34948; /* red    */
+    --good:           #0ca30c;
+    --warning:        #fab219;
+    --serious:        #ec835a;
+    --critical:       #d03b3b;
+    --success-text:   #006300;
+  }
+  @media (prefers-color-scheme: dark) {
+    .viz-root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --surface-1:      #1a1a19;
+      --page:           #0d0d0d;
+      --text-primary:   #f0efec;
+      --text-secondary: #c3c2b7;
+      --muted:          #898781;
+      --gridline:       #2c2c2a;
+      --baseline:       #383835;
+      --border:         rgba(255,255,255,0.10);
+      --series-1:       #3987e5;
+      --series-2:       #d95926;
+      --series-3:       #199e70;
+      --series-4:       #c98500;
+      --series-5:       #d55181;
+      --series-6:       #008300;
+      --series-7:       #9085e9;
+      --series-8:       #e66767;
+      --good:           #0ca30c;
+      --warning:        #fab219;
+      --serious:        #ec835a;
+      --critical:       #e66767;
+      --success-text:   #0ca30c;
+    }
+  }
+  .viz-root[data-theme="dark"] {
+    color-scheme: dark;
+    --surface-1:      #1a1a19;
+    --page:           #0d0d0d;
+    --text-primary:   #f0efec;
+    --text-secondary: #c3c2b7;
+    --muted:          #898781;
+    --gridline:       #2c2c2a;
+    --baseline:       #383835;
+    --border:         rgba(255,255,255,0.10);
+    --series-1:       #3987e5;
+    --series-2:       #d95926;
+    --series-3:       #199e70;
+    --series-4:       #c98500;
+    --series-5:       #d55181;
+    --series-6:       #008300;
+    --series-7:       #9085e9;
+    --series-8:       #e66767;
+    --good:           #0ca30c;
+    --warning:        #fab219;
+    --serious:        #ec835a;
+    --critical:       #e66767;
+    --success-text:   #0ca30c;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--page);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    color: var(--text-primary);
+  }
+  .viz-root { background: var(--page); min-height: 100vh; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 28px 24px 80px; }
+
+  header.top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 24px; flex-wrap: wrap; }
+  header.top h1 { font-size: 22px; margin: 0 0 4px; }
+  header.top p.sub { margin: 0; color: var(--text-secondary); font-size: 13.5px; max-width: 640px; }
+  .theme-toggle {
+    border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary);
+    border-radius: 8px; padding: 7px 12px; font-size: 13px; cursor: pointer;
+  }
+  .theme-toggle:hover { border-color: var(--text-secondary); }
+
+  .banner {
+    border: 1px solid var(--border); background: var(--surface-1); border-radius: 10px;
+    padding: 12px 16px; margin-bottom: 22px; font-size: 13px; color: var(--text-secondary);
+    display: flex; gap: 10px; align-items: flex-start;
+  }
+  .banner .chip { flex: none; }
+  .banner code { background: var(--page); border: 1px solid var(--border); border-radius: 4px; padding: 1px 5px; font-size: 12px; }
+
+  section { margin-bottom: 34px; }
+  h2.section-title { font-size: 15px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-secondary); margin: 0 0 14px; font-weight: 600; }
+
+  .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+  .kpi-card {
+    background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px;
+    padding: 16px 18px;
+  }
+  .kpi-card .label { font-size: 12.5px; color: var(--text-secondary); margin-bottom: 6px; }
+  .kpi-card .value { font-size: 26px; font-weight: 600; line-height: 1.1; }
+  .kpi-card .value .unit { font-size: 14px; color: var(--text-secondary); font-weight: 500; margin-left: 2px; }
+  .kpi-card .delta { font-size: 12px; margin-top: 6px; color: var(--muted); }
+
+  .panel {
+    background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px;
+    padding: 18px 20px 14px;
+  }
+  .panel-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 8px; }
+  .panel-head h3 { font-size: 14px; margin: 0; font-weight: 600; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--text-secondary); }
+  .legend .item { display: flex; align-items: center; gap: 6px; }
+  .legend .swatch { width: 10px; height: 10px; border-radius: 2px; flex: none; }
+
+  .charts-grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 16px; }
+  @media (max-width: 860px) { .charts-grid { grid-template-columns: 1fr; } }
+
+  .empty-state { text-align: center; padding: 34px 10px; color: var(--text-secondary); font-size: 13px; }
+  .empty-state code { display: block; margin-top: 10px; background: var(--page); border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; font-size: 12px; text-align: left; white-space: pre; overflow-x: auto; }
+
+  svg.chart text { fill: var(--muted); font-size: 11px; }
+  svg.chart .axis-line { stroke: var(--baseline); stroke-width: 1; }
+  svg.chart .gridline { stroke: var(--gridline); stroke-width: 1; }
+  svg.chart .bar { cursor: pointer; }
+  svg.chart .line-path { fill: none; stroke-width: 2; }
+  svg.chart .area-path { opacity: 0.12; }
+  svg.chart .dot { cursor: pointer; }
+  svg.chart .value-label { fill: var(--text-primary); font-size: 11px; font-weight: 600; }
+
+  .tooltip {
+    position: fixed; pointer-events: none; z-index: 50;
+    background: var(--text-primary); color: var(--surface-1);
+    font-size: 12px; padding: 6px 9px; border-radius: 6px; opacity: 0; transition: opacity 0.08s;
+    max-width: 240px;
+  }
+
+  .table-toggle { font-size: 12px; color: var(--text-secondary); background: none; border: 1px solid var(--border); border-radius: 6px; padding: 4px 9px; cursor: pointer; }
+  .table-toggle:hover { border-color: var(--text-secondary); }
+  table.data-table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 10px; }
+  table.data-table th, table.data-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--gridline); }
+  table.data-table th { color: var(--text-secondary); font-weight: 600; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.03em; }
+  table.data-table td.num { font-variant-numeric: tabular-nums; text-align: right; }
+  .hidden { display: none !important; }
+
+  /* Decision tree */
+  .tree-controls { display: flex; gap: 8px; margin-bottom: 12px; }
+  .tree-controls button { font-size: 12px; color: var(--text-secondary); background: none; border: 1px solid var(--border); border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+  .tree-controls button:hover { border-color: var(--text-secondary); }
+  .tree { font-size: 13.5px; }
+  .tree ul { list-style: none; margin: 0; padding-left: 22px; border-left: 1px dashed var(--gridline); }
+  .tree > ul { padding-left: 0; border-left: none; }
+  .tree details { margin: 2px 0; }
+  .tree summary {
+    cursor: pointer; padding: 6px 8px; border-radius: 6px; list-style: none;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .tree summary::-webkit-details-marker { display: none; }
+  .tree summary:hover { background: var(--page); }
+  .tree summary .caret { display: inline-block; width: 10px; transition: transform 0.12s; color: var(--muted); flex: none; }
+  .tree details[open] > summary .caret { transform: rotate(90deg); }
+  .tree summary .label { flex: 1; }
+  .tree .leaf { padding: 6px 8px 6px 30px; color: var(--text-secondary); font-size: 13px; line-height: 1.5; }
+  .chip {
+    font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em;
+    padding: 2px 7px; border-radius: 999px; flex: none; display: inline-flex; align-items: center; gap: 4px;
+  }
+  .chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
+  .chip.chosen { color: var(--success-text); background: color-mix(in srgb, var(--good) 16%, transparent); }
+  .chip.chosen::before { background: var(--good); }
+  .chip.rejected { color: var(--critical); background: color-mix(in srgb, var(--critical) 14%, transparent); }
+  .chip.rejected::before { background: var(--critical); }
+  .chip.open { color: #8a6400; background: color-mix(in srgb, var(--warning) 22%, transparent); }
+  .chip.open::before { background: var(--warning); }
+  .viz-root[data-theme="dark"] .chip.open { color: var(--warning); }
+  @media (prefers-color-scheme: dark) {
+    .viz-root:not([data-theme="light"]) .chip.open { color: var(--warning); }
+  }
+  .chip.risk { color: var(--serious); background: color-mix(in srgb, var(--serious) 16%, transparent); }
+  .chip.risk::before { background: var(--serious); }
+  .chip.bug { color: var(--critical); background: color-mix(in srgb, var(--critical) 14%, transparent); }
+  .chip.bug::before { background: var(--critical); }
+  .chip.done { color: var(--success-text); background: color-mix(in srgb, var(--good) 16%, transparent); }
+  .chip.done::before { background: var(--good); }
+
+  footer { margin-top: 10px; font-size: 12px; color: var(--muted); text-align: center; }
+</style>
+</head>
+<body>
+<div class="viz-root" data-theme="">
+  <div class="wrap">
+
+    <header class="top">
+      <div>
+        <h1>MUSIC → Dissolve Port — Cost &amp; Decision Dashboard</h1>
+        <p class="sub">AI-assisted port evaluation. Cost/KPI data is logged by hand from each session's <code>/cost</code> output; the decision tree is drawn from <code>docs/ai-context/GAP_ANALYSIS.md</code>, <code>MIGRATION_DESIGN.md</code> and <code>MUSIC_NOTES.md</code>.</p>
+      </div>
+      <button class="theme-toggle" id="themeToggle" type="button">Dark mode</button>
+    </header>
+
+    <div class="banner">
+      <span class="chip open">no data yet</span>
+      <div>
+        No <code>/cost</code> output has been logged into this dashboard yet — the KPI cards and charts below are
+        showing an empty state rather than invented numbers (cost is a real metric for this evaluation, so it
+        isn't something to fake). To populate it, open this file, find the <code>SESSION_DATA</code> array near the
+        bottom of the <code>&lt;script&gt;</code>, and add one entry per Claude Code session using the format shown
+        in the commented-out example. Reload the file in your browser after editing — everything below recomputes
+        automatically.
+      </div>
+    </div>
+
+    <section>
+      <h2 class="section-title">Key metrics</h2>
+      <div class="kpi-grid" id="kpiGrid"></div>
+    </section>
+
+    <section>
+      <h2 class="section-title">Cost breakdown</h2>
+      <div class="charts-grid">
+        <div class="panel">
+          <div class="panel-head">
+            <h3>Cost by model</h3>
+            <div class="legend" id="modelLegend"></div>
+          </div>
+          <div id="modelChartHost"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head">
+            <h3>Cumulative cost over sessions</h3>
+          </div>
+          <div id="cumChartHost"></div>
+        </div>
+      </div>
+      <div class="panel" style="margin-top:16px;">
+        <div class="panel-head">
+          <h3>Session log</h3>
+          <button class="table-toggle" id="tableToggle" type="button">Show table</button>
+        </div>
+        <div id="tableHost" class="hidden"></div>
+      </div>
+    </section>
+
+    <section>
+      <h2 class="section-title">Decision tree</h2>
+      <div class="panel">
+        <div class="tree-controls">
+          <button id="expandAll" type="button">Expand all</button>
+          <button id="collapseAll" type="button">Collapse all</button>
+        </div>
+        <div class="tree" id="treeHost"></div>
+      </div>
+    </section>
+
+    <footer>Generated for the MUSIC → Dissolve AI-assisted port evaluation. Static file — no network calls, no analytics.</footer>
+  </div>
+</div>
+
+<div class="tooltip" id="tooltip"></div>
+
+<script>
+/* ============================================================
+   SESSION_DATA — replace with real /cost output, one row per
+   logged session. Keep cost in USD, tokens as integers.
+   Example (uncomment and edit, or copy the shape):
+
+   const SESSION_DATA = [
+     { date: "2026-10-13", phase: "Phase 1 — repo understanding", model: "claude-sonnet-5",
+       inputTokens: 182000, outputTokens: 9400, cost: 1.42 },
+     { date: "2026-10-13", phase: "Phase 2 — gap analysis",       model: "claude-opus-5-5",
+       inputTokens: 95000,  outputTokens: 6100, cost: 2.05 },
+   ];
+   ============================================================ */
+const SESSION_DATA = [];
+
+const PALETTE = ["--series-1","--series-2","--series-3","--series-4","--series-5","--series-6","--series-7","--series-8"];
+function cssVar(name){ return getComputedStyle(document.querySelector('.viz-root')).getPropertyValue(name).trim(); }
+function fmtUSD(n){ return "$" + n.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2}); }
+function fmtInt(n){ return n.toLocaleString(); }
+
+const tooltip = document.getElementById("tooltip");
+function showTooltip(evt, html){
+  tooltip.innerHTML = html;
+  tooltip.style.left = (evt.clientX + 14) + "px";
+  tooltip.style.top = (evt.clientY + 14) + "px";
+  tooltip.style.opacity = "1";
+}
+function hideTooltip(){ tooltip.style.opacity = "0"; }
+
+/* ---------- KPI cards ---------- */
+function renderKPIs(data){
+  const grid = document.getElementById("kpiGrid");
+  if (data.length === 0){
+    grid.innerHTML = `
+      <div class="kpi-card"><div class="label">Total cost</div><div class="value">—</div><div class="delta">no sessions logged</div></div>
+      <div class="kpi-card"><div class="label">Sessions logged</div><div class="value">0</div><div class="delta">add rows to SESSION_DATA</div></div>
+      <div class="kpi-card"><div class="label">Total tokens</div><div class="value">—</div></div>
+      <div class="kpi-card"><div class="label">Avg cost / session</div><div class="value">—</div></div>
+      <div class="kpi-card"><div class="label">Distinct models used</div><div class="value">0</div></div>
+    `;
+    return;
+  }
+  const totalCost = data.reduce((s,d)=>s+d.cost,0);
+  const totalTokens = data.reduce((s,d)=>s+d.inputTokens+d.outputTokens,0);
+  const models = new Set(data.map(d=>d.model));
+  const avg = totalCost / data.length;
+  const days = new Set(data.map(d=>d.date)).size;
+  grid.innerHTML = `
+    <div class="kpi-card"><div class="label">Total cost</div><div class="value">${fmtUSD(totalCost)}</div><div class="delta">across ${data.length} session${data.length===1?"":"s"}</div></div>
+    <div class="kpi-card"><div class="label">Sessions logged</div><div class="value">${data.length}</div><div class="delta">over ${days} day${days===1?"":"s"}</div></div>
+    <div class="kpi-card"><div class="label">Total tokens</div><div class="value">${fmtInt(totalTokens)}</div></div>
+    <div class="kpi-card"><div class="label">Avg cost / session</div><div class="value">${fmtUSD(avg)}</div></div>
+    <div class="kpi-card"><div class="label">Distinct models used</div><div class="value">${models.size}</div></div>
+  `;
+}
+
+/* ---------- Bar chart: cost by model ---------- */
+function renderModelBarChart(data){
+  const host = document.getElementById("modelChartHost");
+  const legendHost = document.getElementById("modelLegend");
+  if (data.length === 0){
+    host.innerHTML = `<div class="empty-state">No sessions logged yet.<code>SESSION_DATA = [ { date, phase, model, inputTokens, outputTokens, cost }, ... ]</code></div>`;
+    legendHost.innerHTML = "";
+    return;
+  }
+  const byModel = {};
+  data.forEach(d => { byModel[d.model] = (byModel[d.model]||0) + d.cost; });
+  const entries = Object.entries(byModel).sort((a,b)=>b[1]-a[1]);
+  const colorFor = (i) => cssVar(PALETTE[i % PALETTE.length]);
+
+  legendHost.innerHTML = entries.map((e,i)=>
+    `<span class="item"><span class="swatch" style="background:${colorFor(i)}"></span>${e[0]}</span>`
+  ).join("");
+
+  const w = 480, h = 220, padL = 16, padR = 16, padT = 10, padB = 28;
+  const max = Math.max(...entries.map(e=>e[1])) * 1.15;
+  const barGap = 14;
+  const barW = (w - padL - padR - barGap*(entries.length-1)) / entries.length;
+
+  let bars = "", labels = "";
+  entries.forEach((e, i) => {
+    const x = padL + i*(barW+barGap);
+    const barH = (h - padT - padB) * (e[1]/max);
+    const y = h - padB - barH;
+    const color = colorFor(i);
+    bars += `<rect class="bar" data-tip="${e[0]}: ${fmtUSD(e[1])}" x="${x}" y="${y}" width="${barW}" height="${barH}" rx="4" fill="${color}"></rect>`;
+    labels += `<text class="value-label" x="${x+barW/2}" y="${y-6}" text-anchor="middle">${fmtUSD(e[1])}</text>`;
+    labels += `<text x="${x+barW/2}" y="${h-padB+16}" text-anchor="middle">${e[0].replace('claude-','')}</text>`;
+  });
+
+  host.innerHTML = `<svg class="chart" viewBox="0 0 ${w} ${h}" width="100%" height="${h}">
+    <line class="axis-line" x1="${padL}" y1="${h-padB}" x2="${w-padR}" y2="${h-padB}"></line>
+    ${bars}${labels}
+  </svg>`;
+
+  host.querySelectorAll(".bar").forEach(el => {
+    el.addEventListener("mousemove", e => showTooltip(e, el.dataset.tip));
+    el.addEventListener("mouseleave", hideTooltip);
+  });
+}
+
+/* ---------- Line chart: cumulative cost over sessions ---------- */
+function renderCumulativeChart(data){
+  const host = document.getElementById("cumChartHost");
+  if (data.length === 0){
+    host.innerHTML = `<div class="empty-state">No sessions logged yet. Cumulative cost will appear here once <code>SESSION_DATA</code> has entries.</div>`;
+    return;
+  }
+  const sorted = [...data].sort((a,b)=> a.date.localeCompare(b.date));
+  let running = 0;
+  const points = sorted.map((d,i) => { running += d.cost; return { i, cost: running, label: d.date, session: d }; });
+
+  const w = 480, h = 220, padL = 44, padR = 16, padT = 16, padB = 28;
+  const maxY = points[points.length-1].cost * 1.15 || 1;
+  const n = points.length;
+  const x = (i) => n === 1 ? (padL + (w-padL-padR)/2) : padL + (w-padL-padR) * (i/(n-1));
+  const y = (v) => h - padB - (h-padT-padB) * (v/maxY);
+
+  const gridLines = [0, maxY*0.5, maxY].map(v =>
+    `<line class="gridline" x1="${padL}" y1="${y(v)}" x2="${w-padR}" y2="${y(v)}"></line>
+     <text x="${padL-6}" y="${y(v)+3}" text-anchor="end">${fmtUSD(v)}</text>`
+  ).join("");
+
+  const pathD = points.map((p,i) => `${i===0?'M':'L'}${x(p.i)},${y(p.cost)}`).join(" ");
+  const areaD = pathD + ` L${x(points[n-1].i)},${y(0)} L${x(points[0].i)},${y(0)} Z`;
+  const color = cssVar("--series-1");
+
+  const dots = points.map(p =>
+    `<circle class="dot" data-tip="${p.label} · ${p.session.model}<br>Cumulative: ${fmtUSD(p.cost)}<br>This session: ${fmtUSD(p.session.cost)}"
+       cx="${x(p.i)}" cy="${y(p.cost)}" r="4" fill="${color}" stroke="${cssVar('--surface-1')}" stroke-width="1.5"></circle>`
+  ).join("");
+
+  host.innerHTML = `<svg class="chart" viewBox="0 0 ${w} ${h}" width="100%" height="${h}">
+    ${gridLines}
+    <line class="axis-line" x1="${padL}" y1="${h-padB}" x2="${w-padR}" y2="${h-padB}"></line>
+    <path class="area-path" d="${areaD}" fill="${color}"></path>
+    <path class="line-path" d="${pathD}" stroke="${color}"></path>
+    ${dots}
+  </svg>`;
+
+  host.querySelectorAll(".dot").forEach(el => {
+    el.addEventListener("mousemove", e => showTooltip(e, el.dataset.tip));
+    el.addEventListener("mouseleave", hideTooltip);
+  });
+}
+
+/* ---------- Table view (accessibility alt) ---------- */
+function renderTable(data){
+  const host = document.getElementById("tableHost");
+  if (data.length === 0){
+    host.innerHTML = `<div class="empty-state">No sessions logged yet.</div>`;
+    return;
+  }
+  const rows = data.map(d => `
+    <tr>
+      <td>${d.date}</td>
+      <td>${d.phase||""}</td>
+      <td>${d.model}</td>
+      <td class="num">${fmtInt(d.inputTokens)}</td>
+      <td class="num">${fmtInt(d.outputTokens)}</td>
+      <td class="num">${fmtUSD(d.cost)}</td>
+    </tr>`).join("");
+  host.innerHTML = `<table class="data-table">
+    <thead><tr><th>Date</th><th>Phase</th><th>Model</th><th>Input tokens</th><th>Output tokens</th><th>Cost</th></tr></thead>
+    <tbody>${rows}</tbody>
+  </table>`;
+}
+
+/* ---------- Decision tree (grounded in real project docs) ---------- */
+const TREE = {
+  label: "MUSIC → Dissolve port — decisions, findings &amp; risks",
+  children: [
+    {
+      label: "Phase 1 — research findings (MUSIC_NOTES.md)",
+      children: [
+        { chip: "bug", label: "D1 — weighted-total G(r) is broken (sinebFT missing)",
+          leaf: "neutronsq.F / neutronsq_cg.F call a back-transform subroutine that's commented out and doesn't exist anywhere in src/. Output files contain uninitialized memory, not physics. Excluded from tests/music-reference/ golden data. Full writeup: docs/ai-context/MUSIC_BUG_sinebFT.md." },
+        { chip: "open", label: "D2 — undocumented bead-radius heuristic",
+          leaf: "bead_size.F reads sigma/sigma_cnt as if accumulated elsewhere, but no accumulation site was found in any of the 22 .F files. Flagged as unclear, not replicated in the port by default." },
+        { chip: "chosen", label: "D6 — bead center = unweighted centroid",
+          leaf: "cg_mapping.F computes each bead's position as the plain (unweighted) mean of its constituent atoms — confirmed to match Dissolve's existing SpeciesSite default (originMassWeighted_ = false) exactly, so this one is a direct, deliberate reuse rather than new code." }
+      ]
+    },
+    {
+      label: "Phase 2 — the core architecture decision: beads vs. atomistic data model",
+      children: [
+        { chip: "rejected", label: "Option A — Bead-as-AtomType",
+          leaf: "Add a directly-specified scattering length to AtomType, bypass the element/isotope lookup. Rejected: AtomType is core, blast radius too large across force fields/potentials; still needs a bolted-on mechanism for Q-dependent form factors, so it doesn't even fully solve the problem." },
+        { chip: "rejected", label: "Option B — Generic scattering-center abstraction",
+          leaf: "Refactor GR/SQ/NeutronSQ modules to operate over an abstract atom-or-site concept, unifying atomistic and CG pipelines. Right long-term direction, but judged too large in scope for this engagement — logged as a future direction, not dropped." },
+        { chip: "chosen", label: "Option C — new BeadType / BeadWeights classes on SpeciesSite",
+          children: [
+            { leaf: "Reuses Dissolve's existing SpeciesSite machinery for bead position (already does unweighted-centroid averaging — matches D6)." },
+            { leaf: "New BeadType class: name, constituent AtomTypes, derived effective scattering length, radius, form-factor reference." },
+            { leaf: "New BeadWeights class: bead-pair weighting matrix, structurally analogous to the existing NeutronWeights but without its own isotope-substitution logic." },
+            { leaf: "New Functions1D::UniformSphere form factor (3(sin x − x·cos x)/x³), added beside the existing Gaussian family." }
+          ]
+        }
+      ]
+    },
+    {
+      label: "Implementation increments (MIGRATION_DESIGN.md §2)",
+      children: [
+        { chip: "done", label: "0 — Phase 1/2 research, golden reference data, design docs" },
+        { chip: "open", label: "1 — BeadType + BeadWeights, unit-tested against hand-computed effective-b values" },
+        { chip: "open", label: "2 — CGGRModule (bead-bead g(r)) vs MuSSIC's CG-unweighted-*.gr" },
+        { chip: "open", label: "3 — UniformSphere form factor + CGSQModule vs CG-unweighted-*.sq" },
+        { chip: "open", label: "4 — CGNeutronSQModule (headline target: weighted F_CG(Q))" },
+        { chip: "open", label: "5 (stretch) — on-the-fly atomistic→CG mapping" },
+        { chip: "open", label: "6 (stretch, cut first) — GUI widgets for new modules" }
+      ]
+    },
+    {
+      label: "Open decisions deferred to Phase 3",
+      children: [
+        { leaf: "Module naming: CGGR/CGSQ/CGNeutronSQ vs. something closer to Dissolve's existing XRaySQ-style convention." },
+        { leaf: "Bead authoring: one-by-one SpeciesSite definitions (default) vs. a compact repeating-pattern keyword like MuSSIC's cg_mapping block." },
+        { leaf: "Final numeric tolerances — deliberately left empirical, to be set from Increment 1/2 results rather than guessed up front." },
+        { leaf: "Whether CGGRModule reuses GRModule's internals or needs a parallel implementation (depends on Risk R3 spike)." }
+      ]
+    },
+    {
+      label: "Tracked risks",
+      children: [
+        { chip: "risk", label: "R1 — no working Dissolve build environment on this machine yet (Conan/Ninja/pkg-config missing)" },
+        { chip: "risk", label: "R2 — no real (non-synthetic) CG reference trajectory available locally" },
+        { chip: "risk", label: "R3 — unresolved: is GRModule generic enough to reuse for bead positions, or does it need a parallel implementation?" },
+        { chip: "risk", label: "R4 — MuSSIC user guide PDF and doc pages 13-21 (CG verification cases) not yet read" },
+        { chip: "risk", label: "R5 — Soper's original EPSR-CG paper (2017) not available locally to settle bug-vs-deliberate-simplification questions" },
+        { chip: "risk", label: "R6 — comparison validity: Ben's manual port is intentionally unseen, so convergence/divergence reasons may be undiagnosable until the final comparison" }
+      ]
+    }
+  ]
+};
+
+function renderTreeNode(node){
+  const chipHtml = node.chip ? `<span class="chip ${node.chip}">${node.chip}</span>` : "";
+  const hasChildren = Array.isArray(node.children) && node.children.length > 0;
+
+  if (!hasChildren){
+    // Leaf row: either a plain note (leaf only) or a chip+label summary line.
+    if (node.label){
+      const leafBody = node.leaf ? `<div class="leaf" style="padding-left:8px;">${node.leaf}</div>` : "";
+      return `<li><div class="leaf" style="display:flex; gap:8px; align-items:flex-start; padding-left:8px;">${chipHtml}<span>${node.label}</span></div>${leafBody}</li>`;
+    }
+    return `<li><div class="leaf">${chipHtml ? chipHtml + " " : ""}${node.leaf}</div></li>`;
+  }
+
+  const childItems = node.children.map(renderTreeNode).join("");
+  const bodyLeaf = node.leaf ? `<div class="leaf">${node.leaf}</div>` : "";
+  return `<li><details open>
+      <summary><span class="caret">▶</span>${chipHtml}<span class="label">${node.label}</span></summary>
+      ${bodyLeaf}
+      <ul>${childItems}</ul>
+    </details></li>`;
+}
+
+function renderTree(){
+  const host = document.getElementById("treeHost");
+  host.innerHTML = `<ul>${renderTreeNode(TREE)}</ul>`;
+}
+
+/* ---------- wire up ---------- */
+renderKPIs(SESSION_DATA);
+renderModelBarChart(SESSION_DATA);
+renderCumulativeChart(SESSION_DATA);
+renderTable(SESSION_DATA);
+renderTree();
+
+document.getElementById("tableToggle").addEventListener("click", () => {
+  const host = document.getElementById("tableHost");
+  const btn = document.getElementById("tableToggle");
+  const nowHidden = host.classList.toggle("hidden");
+  btn.textContent = nowHidden ? "Show table" : "Hide table";
+});
+
+document.getElementById("expandAll").addEventListener("click", () => {
+  document.querySelectorAll("#treeHost details").forEach(d => d.open = true);
+});
+document.getElementById("collapseAll").addEventListener("click", () => {
+  document.querySelectorAll("#treeHost details").forEach(d => d.open = false);
+});
+
+const themeToggle = document.getElementById("themeToggle");
+const root = document.querySelector(".viz-root");
+themeToggle.addEventListener("click", () => {
+  const current = root.getAttribute("data-theme");
+  if (current === "dark"){ root.setAttribute("data-theme","light"); themeToggle.textContent = "Dark mode"; }
+  else { root.setAttribute("data-theme","dark"); themeToggle.textContent = "Light mode"; }
+});
+</script>
+</body>
+</html>

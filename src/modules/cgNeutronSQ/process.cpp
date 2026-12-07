@@ -62,7 +62,7 @@ Module::ExecutionResult CGNeutronSQModule::process(ModuleContext &moduleContext)
     // source CGGRModule's input-file-defined bead types (BeadType keyword) and the actual simulated
     // bead-type populations - mirrors how Dissolve's own NeutronWeights derives concentrations from
     // real AtomType populations rather than requiring them as separate user input (see
-    // docs/ai-port/DECISION_LOG.md keyword-wiring entry).
+    // docs/ai-context/DECISION_LOG.md keyword-wiring entry).
     if (beadWeights_.nBeadTypes() == 0)
     {
         auto totalPopulation = originalGR.totalBeadPopulation();

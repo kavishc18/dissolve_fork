@@ -35,7 +35,7 @@ Configuration  'Bulk'
     Box
       # Placeholder - immediately replaced by ImportTrajectory's per-frame cell (hisf format
       # carries box dimensions directly, unlike the plain xyz format used elsewhere in this port -
-      # see docs/ai-port/DECISION_LOG.md NPT entry)
+      # see docs/ai-context/DECISION_LOG.md NPT entry)
       Lengths  20.0  20.0  20.0
     EndBox
     Add
@@ -56,7 +56,7 @@ Layer  'Processing'
   # validation, see tests/music-reference/cg_npt_growing_box/ (3 frames, 150 monomers, cubic box
   # genuinely growing 20 -> 30 -> 40 Angstroms). Uses the "hisf" (DL_POLY formatted HISTORY)
   # trajectory format rather than plain xyz, since xyz carries no per-frame box information at all
-  # in Dissolve (see docs/ai-port/DECISION_LOG.md NPT entry) - this is the SAME positions/box as
+  # in Dissolve (see docs/ai-context/DECISION_LOG.md NPT entry) - this is the SAME positions/box as
   # the MuSSIC reference run, just reformatted (tests/music-reference/cg_npt_growing_box/
   # convert_to_hisf.py).
   Module  ImportTrajectory

@@ -78,7 +78,7 @@ Layer  'Processing'
 
   # QBroadening/WindowFunction match the reference run's broadening: OmegaDependentGaussian /
   # FWHM: 0.1 / windowfn: Lorch0 exactly - the real-MuSSIC-validated closing of R7 (see
-  # docs/ai-port/DECISION_LOG.md and docs/ai-port/MIGRATION_DESIGN.md R7 entry): WindowFunction
+  # docs/ai-context/DECISION_LOG.md and docs/ai-context/MIGRATION_DESIGN.md R7 entry): WindowFunction
   # 'CGLorch0' is a dedicated Form whose sigma is coupled to QBroadening's own FWHM, matching
   # MuSSIC's actual (not Dissolve's differently-defined) Lorch0 convention exactly.
   Module  CGSQ  'CGSQ01'

@@ -15,8 +15,8 @@
 class LineParser;
 
 // Set of bead-bead partials (g(r)-style), analogous to PartialSet but keyed by coarse-grained
-// bead-type name instead of AtomTypeMix. See docs/ai-port/GAP_ANALYSIS.md ("the core tension")
-// and docs/ai-port/MIGRATION_DESIGN.md (Increment 2) for why this is a parallel class rather than
+// bead-type name instead of AtomTypeMix. See docs/ai-context/GAP_ANALYSIS.md ("the core tension")
+// and docs/ai-context/MIGRATION_DESIGN.md (Increment 2) for why this is a parallel class rather than
 // a reuse of PartialSet: bead types have no backing AtomType/element, so PartialSet's hard
 // dependency on AtomTypeMix doesn't fit.
 //
@@ -68,7 +68,7 @@ class BeadPartialSet
     // Grow the histogram range if the requested range exceeds the current one, preserving all
     // already-accumulated bin counts (MuSSIC's NPT-equivalent "ensemble: NPT" behaviour, where the
     // bead-bead cutoff is re-derived from the box every frame and max_binr only ever grows,
-    // rdtraj_cg.F:63-89 - see docs/ai-port/DECISION_LOG.md NPT entry). Does nothing if
+    // rdtraj_cg.F:63-89 - see docs/ai-context/DECISION_LOG.md NPT entry). Does nothing if
     // requestedRdfRange does not exceed the current range (including the common fixed-box case,
     // where this is a no-op on every frame after the first).
     void growRange(double requestedRdfRange);
@@ -194,7 +194,7 @@ class BeadPartialSet
     // Add in (interpolated, weighted) partials/totals from another BeadPartialSet, matched by bead
     // type NAME (not index - the two sets' bead-type orderings need not match) - mirrors
     // PartialSet::addPartials() exactly, for combining several Configurations' already-normalised
-    // g(r)/S(Q) into one (multi-config summing, CGGRModule - see docs/ai-port/DECISION_LOG.md).
+    // g(r)/S(Q) into one (multi-config summing, CGGRModule - see docs/ai-context/DECISION_LOG.md).
     // Every bead type present in source must also be present in this set (by name); extra bead
     // types in this set that aren't in source are left untouched.
     bool addPartials(const BeadPartialSet &source, double weighting);

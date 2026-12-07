@@ -15,11 +15,11 @@ class CGSQModuleTest : public ::testing::Test
 
 // Validates against a MuSSIC reference run with no broadening/window function applied
 // (tests/data/cg-port/nobroadening/, generated specifically for this test - see
-// docs/ai-port/DECISION_LOG.md). This isolates the core sine-transform + 4*pi*rho normalisation
-// math from a separate, already-identified discrepancy (docs/ai-port/MUSIC_NOTES.md: MuSSIC's
+// docs/ai-context/DECISION_LOG.md). This isolates the core sine-transform + 4*pi*rho normalisation
+// math from a separate, already-identified discrepancy (docs/ai-context/MUSIC_NOTES.md: MuSSIC's
 // own Lorch0 window reuses the broadening FWHM as its lengthscale, an idiosyncratic convention
 // that does not match Dissolve's standard data-range-normalised Lorch0 - see
-// docs/ai-port/MIGRATION_DESIGN.md R5). Reproducing MuSSIC's literal windowing convention is a
+// docs/ai-context/MIGRATION_DESIGN.md R5). Reproducing MuSSIC's literal windowing convention is a
 // deliberately deferred, separate question, not part of this slice.
 //
 // Deliberately does NOT involve the UniformSphere form factor either - see cgSQ.h for why that

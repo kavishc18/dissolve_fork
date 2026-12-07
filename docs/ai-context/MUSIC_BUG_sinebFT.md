@@ -5,7 +5,7 @@
 **Affects:** MuSSIC (git remote `https://github.com/disorderedmaterials/MuSSIC.git`,
 confirmed at commit `d9c14d0130a333ad204f7e9ff95b06feb82f00f7`)
 **Found during:** MUSIC → Dissolve AI-assisted port, Phase 1 source read
-(full detail: `docs/ai-port/MUSIC_NOTES.md`, Discrepancy D1)
+(full detail: `docs/ai-context/MUSIC_NOTES.md`, Discrepancy D1)
 **Impact on this project:** the two affected output file types are excluded
 from `tests/music-reference/` and must never be used as a validation target
 for the Dissolve port.

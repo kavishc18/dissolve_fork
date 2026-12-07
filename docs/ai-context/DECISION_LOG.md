@@ -333,3 +333,122 @@ the full suite: **338/338 pass.**
 **Why this is logged, not just silently fixed:** this is exactly the kind of mistake that's
 easy to make when iterating quickly on shared test fixtures, and worth a record of *why* each
 slice's test input file is separate rather than consolidated, for whoever edits these next.
+
+## 18. Slice 5 (stretch) — on-the-fly atomistic→CG mapping needed zero new module code
+
+**Situation:** The original plan's stretch slice: MuSSIC's `compare_CG_atomistic` run type,
+which derives a coarse-grained trajectory on the fly from a real atomistic trajectory plus a
+`cg_mapping` block, rather than requiring a pre-made bead-position trajectory as input (the
+only mode exercised by Slices 2-4).
+**Investigation:** Checked MuSSIC's source directly (`getdata.F`) to confirm
+`compare_CG_atomistic` only requires the atomistic trajectory, not a pre-existing CG one — the
+mapping itself is computed by `cg_mapping.F` from `model.dat`'s atom-index lists.
+**Key finding:** `CGGRModule`, `CGSQModule`, and `CGNeutronSQModule` (Slices 2-4) were never
+given any code changes for this slice, and didn't need any. They consume bead positions purely
+via `Site::origin()`, and Dissolve's existing `SpeciesSite` (Static type) already computes the
+(unweighted) average position of an arbitrary number of constituent atoms, every frame — which
+*is* on-the-fly CG mapping. The only thing this slice needed was a test case with a genuinely
+multi-atom `SpeciesSite` (3 and 6 real atoms per bead, instead of 1) fed by a real atomistic
+trajectory instead of a pre-made bead-position one. This is the Option C architecture bet from
+`GAP_ANALYSIS.md` paying off further than originally scoped — the design was chosen specifically
+because `SpeciesSite` already matched MuSSIC's bead-centroid math, and that turned out to be
+true not just for the "already-mapped" case but the "map-it-yourself" case too.
+**Validation setup:** Generated a new synthetic atomistic trajectory (200 molecules x 9 real
+atoms each, same bead composition as the Slice 2-4 dimer-gas case: BA = 3xAT1, BB = 2xAT1 +
+4xAT2, small positional jitter around each bead's notional centre to make the atoms genuinely
+distinct rather than coincident) and ran MuSSIC's real `compare_CG_atomistic` on it to get
+reference `CG-unweighted-*.gr/.sq` and `H-CG-weighted-total.sq` output, same validation
+convention as every prior slice (`form_factor: no_FF`, no broadening/window, isolating the same
+already-known convention mismatches).
+**Result:** `CGGRModule`'s bead-bead g(r) matches MuSSIC's compare_CG_atomistic-derived
+reference to ~1e-15 (the floating-point noise floor — an *exact* match, not an approximation),
+`CGSQModule`'s S(Q) to RMSE 3.6e-3, `CGNeutronSQModule`'s weighted total to RMSE 2.4e-3. All
+five slices from the original migration design (including the stretch slice) are now complete
+and validated against real MuSSIC output.
+
+## 19. Multi-Configuration summing for CGGRModule — no MuSSIC analog, two real bugs found wiring it in
+
+**Situation:** The last item on the "finish what's left" list: `GRModule` (Dissolve's own
+atomistic g(r) module) supports summing several target Configurations into one combined,
+density-weighted-averaged result; `CGGRModule` only ever supported one. MuSSIC itself has no
+concept of this at all (always a single trajectory), so this is parity with Dissolve's own
+convention, not a port of anything — logged explicitly as such rather than pretended to be
+MuSSIC-validated.
+**Design:** Changed `CGGRModule`'s `Configuration` keyword from `ConfigurationKeyword` (single
+target) to `ConfigurationVectorKeyword` (one or more), **keeping the keyword name singular**
+("Configuration", not "Configurations" as `GRModule` itself uses) so every existing single-
+Configuration input file in this port keeps parsing unchanged. `process()` now accumulates each
+target Configuration's own bead-bead g(r) independently (published under its existing
+per-Configuration `{cfg}//OriginalGR` tag, unchanged), then combines them into a new
+Configuration-name-free `OriginalGR` tag via `BeadPartialSet::addPartials()` (new method,
+mirroring `PartialSet::addPartials()`/`GRModule::sumUnweightedGR()`/`effectiveDensity()` exactly:
+density-weighted average of already-normalised curves, not pooled raw histogram counts).
+`CGSQModule`/`CGNeutronSQModule` were updated to read from the new combined tag and from
+`CGGRModule::effectiveDensity()` instead of a single Configuration's box volume.
+**Bug 1 (found via the full CG regression suite, not caught at compile time):** reusing the
+keyword name "Configuration" collided with `ModuleLayer::allTargetedConfigurations()`
+(`src/module/layer.cpp`), which hardcoded "a keyword named 'Configuration' is always a
+`ConfigurationKeyword`, a keyword named 'Configurations' is always a
+`ConfigurationVectorKeyword`" — a name-based assumption, not a type check. 17 of 22 CG tests
+failed with `Keyword 'Configuration' is not of type 'ConfigurationKeyword'`, thrown from
+`KeywordStore::getConfiguration()`'s hardcoded `dynamic_cast`. Fixed by making
+`allTargetedConfigurations()` dispatch on the keyword's actual `typeIndex()` instead (mirroring
+the pattern `Module::getCurrentTargetConfigurations()`/`Module::setTargets()` already used
+correctly) — a genuine latent fragility in Dissolve's own generic code, not something specific
+to this port, now fixed for any future module that might reuse a keyword name across types.
+**Bug 2 (found after fixing Bug 1 — tests moved from a clean exception to a segfault):**
+`BeadPartialSet::addPartials()` combined partials/totals but never set the combined set's
+`beadTypePopulations_` (normally only populated by `formPartials()`, which the combined set
+never calls, since it has no histograms of its own to normalise). `CGSQModule::functions.cpp`
+indexes `beadTypePopulations()[i]` directly when deriving per-bead-type concentration fractions
+for the g(r)→S(Q) transform — on the combined set this was an out-of-bounds read into an empty
+vector, segfaulting. Fixed by having `setUpPartials()` zero-initialise
+`beadTypePopulations_` to the right size, and `addPartials()` accumulate it by **summing** (not
+density-weighting, since populations are raw instance counts, not densities) matched-by-name
+populations from each source set.
+**Validation:** No real MuSSIC output exists for a multi-Configuration case, so validation is a
+self-consistency check instead: two *identical* Configurations (same population/box, the same
+synthetic trajectory imported into each independently) summed together must reproduce *exactly*
+the same combined g(r) as the single-Configuration case, since both contribute equal bead
+density (`CGGRModuleTest.TwoIdenticalConfigurationsSummed`, `cgGR-dimerGasTwoConfigs.txt`) —
+confirmed matching MuSSIC's own single-Configuration reference output to the same 1e-6 tolerance
+as every other slice. Full suite after both fixes: **354/354 pass**, including every
+pre-existing single-Configuration CG test unchanged (backward compatibility for the common case
+was the whole point of keeping the keyword name singular).
+
+## 20. Full completeness audit (2026-12-06) — one real documentation/fixture inconsistency found, no code gaps
+
+**Situation:** User asked for an audit confirming all of MuSSIC's capability is actually ported
+and that everything is pushed. Push status checked first and was already clean (local HEAD ==
+`origin/music-port-ai`, 0 ahead/0 behind). The completeness half was done by re-reading MuSSIC's
+CG Fortran source directly (`bead_size.F`, `cg_mapping.F`, `initialize_cg.F`, `rdf_cg.F` read in
+full for this pass; the remaining CG files' coverage rests on this log's own prior entries
+#12/#15/#16/#19, each already grounded in direct source reads with hand-verified numeric
+matches) and cross-checking every distinct computational step against the Dissolve port.
+**Result:** every MuSSIC CG feature is either ported-and-validated or a deliberate, already-
+logged scope cut (bonded-bead-radius's dead MuSSIC accumulators, the undocumented
+`0.2Å×atoms-per-bead` heuristic, intramolecular isotope mixing's keyword-path deferral,
+`compare_CG_atomistic`'s "free" implementation via `SpeciesSite`). `ctest -R
+"CG|BeadType|BeadWeights"`: **23/23 pass.**
+**One real, newly-surfaced loose end:** §7/GAP_ANALYSIS's D6 post-review update says the port
+*should* default bead centres to mass-weighted (`SpeciesSite::setOriginMassWeighted(true)`), per
+MuSSIC's documented ("Center of Mass") intent, treating MuSSIC's shipped unweighted-centroid
+code as the bug being deliberately not replicated — but no CG input file anywhere actually sets
+`OriginMassWeighted`, and `cgAtomisticMapping.txt`'s comment had drifted to say the *opposite*
+(that unweighted was chosen deliberately to match MuSSIC's actual behaviour), without noting the
+reversal. In practice this has never been numerically exercised either way: every CG test
+species uses a single element (`H`) for every atom in every bead, so mass-weighted and
+unweighted centroids are identical in every existing test — the discrepancy was invisible to
+the test suite by construction, not caught because it doesn't matter yet. Fixed the stale
+comment in `cgAtomisticMapping.txt` to state the true, still-open status accurately rather than
+assert a resolution that was never implemented. **Not fixed (deliberately left open):** no new
+differing-mass test was added to actually exercise `OriginMassWeighted True` and validate the
+documented-intent path — doing so needs a new species with genuinely different per-atom masses
+and no real MuSSIC reference output to validate against either choice (MuSSIC's own shipped
+behaviour is unweighted regardless of its documentation), so it would be a self-consistency test
+like §19's, not a MuSSIC-validated one. Logged as a known, still-open item rather than
+silently resolved.
+**Also logged (not a port gap):** MuSSIC's `bin_type: log_linear` Q-axis binning option
+(`initialize_cg.F:105-124`) has no Dissolve equivalent, but neither does Dissolve's own
+atomistic `SQModule` — an inherited Dissolve-wide limitation, not something the CG port skipped
+(see `GAP_ANALYSIS.md` §6).

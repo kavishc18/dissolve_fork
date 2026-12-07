@@ -32,13 +32,22 @@ Species 'Nonamer'
   Bond  8  9  Harmonic  1000.0  1.0
 
   # Analysis Sites - the actual on-the-fly bead mapping: each bead's origin
-  # is the (unweighted, i.e. geometric-centroid) average position of several
-  # real atoms, computed fresh every frame by Dissolve's existing SpeciesSite
-  # machinery - no new code was needed for this, see docs/ai-port/DECISION_LOG.md
-  # Slice 5 entry. OriginMassWeighted is left at its default (False/unweighted)
-  # specifically to match MuSSIC's actual (unweighted-centroid) behaviour for
-  # this validation - see docs/ai-port/GAP_ANALYSIS.md D6 for the documented-
-  # vs-actual mass-weighting discrepancy this deliberately replicates here.
+  # is the average position of several real atoms, computed fresh every frame
+  # by Dissolve's existing SpeciesSite machinery - no new code was needed for
+  # this, see docs/ai-context/DECISION_LOG.md Slice 5 entry.
+  # OriginMassWeighted is left at its default (False/unweighted). NOTE
+  # (2026-12-06 completeness audit): GAP_ANALYSIS.md's D6 post-review update
+  # reversed the original recommendation and says the port should default to
+  # MASS-WEIGHTED centres (SpeciesSite::setOriginMassWeighted(true)) to match
+  # MuSSIC's *documented* intent ("Center of Mass"), treating the shipped,
+  # unweighted MuSSIC code as the bug being deliberately NOT replicated - that
+  # reversal was never carried into this file, which still uses the default.
+  # It makes no numeric difference here regardless: every atom in both beads
+  # is element H, so mass-weighted and unweighted centroids are identical for
+  # this species - the toggle has not actually been exercised in either
+  # direction by any CG test. A differing-mass species plus
+  # OriginMassWeighted True would be needed to validate the documented-intent
+  # path for real; until then this is tracked as open, not resolved.
   Site  'BA'
     Origin  1  2  3
   EndSite

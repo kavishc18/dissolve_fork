@@ -19,7 +19,7 @@ Every MuSSIC run - including all three below - writes `*-weighted-total.gr`
 and `*-CG-weighted-total.gr` files that are **not actually computed**. The
 back-Fourier-transform subroutine `sinebFT` that's supposed to fill these is
 commented out and does not exist anywhere in MuSSIC's 22 source files (see
-`docs/ai-port/MUSIC_NOTES.md`, discrepancy D1). The numbers in these specific
+`docs/ai-context/MUSIC_NOTES.md`, discrepancy D1). The numbers in these specific
 files are leftover/uninitialized array contents, not physics. **Only use**:
 - the unweighted `.gr` / `.sq` files (per-pair and total), and
 - the weighted-total `.sq` files (`*-weighted-total.sq`, `*-CG-weighted-total.sq`
@@ -75,7 +75,7 @@ data.
   (AT1=5.0, AT2=3.0 fm). Bead radii given directly in `model.dat`
   (`bead_radius: 2.0, 2.5` A) and `bead_connectivity` set to all-zero
   (unbonded) - this deliberately avoids MuSSIC's "bonded bead radius from
-  average bond length" code path, which `docs/ai-port/MUSIC_NOTES.md`
+  average bond length" code path, which `docs/ai-context/MUSIC_NOTES.md`
   (discrepancy D2) found reads accumulator variables that are never actually
   populated anywhere in the source; using directly-specified radii sidesteps
   that latent bug entirely rather than depending on it. Broadening
@@ -111,8 +111,8 @@ This exists because Dissolve's own `Lorch0` window function
 (`src/math/windowFunction.cpp`, normalises by the data's x-range) and MuSSIC's
 `Lorch0` (`sinefFt.F`, reuses the broadening FWHM as its own lengthscale) are
 different functions that happen to share a name - applying "Lorch0" in each
-code does not produce the same damping (see `docs/ai-port/MUSIC_NOTES.md`'s
-Fourier-transform section, and `docs/ai-port/DECISION_LOG.md` #15). This case
+code does not produce the same damping (see `docs/ai-context/MUSIC_NOTES.md`'s
+Fourier-transform section, and `docs/ai-context/DECISION_LOG.md` #15). This case
 isolates the core sine-transform + `4πρ` normalisation from that known,
 separate, deliberately-deferred convention mismatch - used by
 `tests/modules/cgSQ.cpp` instead of `cg_dimer_gas/`'s own (broadened/windowed)
@@ -129,12 +129,12 @@ has broadening/windowing turned on, which would reintroduce the Lorch0
 convention mismatch (see `cg_dimer_gas_nobroadening/`'s entry above) into a
 test that's specifically trying to isolate and validate the *weighting*
 formula (self/single-bead term + cross-bead term + avg_noa_bead
-normalisation - see `docs/ai-port/DECISION_LOG.md` #16).
+normalisation - see `docs/ai-context/DECISION_LOG.md` #16).
 
 This case's `H-CG-weighted-total.sq` is the headline validation target for
 the whole AI-assisted port: it's MuSSIC's weighted total `F_CG(Q)`, the one
 CG output confirmed end-to-end functional (unlike the `.gr` weighted-total
-files, broken per `docs/ai-port/MUSIC_NOTES.md` D1). Its "self-scattering"
+files, broken per `docs/ai-context/MUSIC_NOTES.md` D1). Its "self-scattering"
 diagnostic column was hand-verified against the `CGNeutronSQModule`
 weighting formula to 11 significant figures before any module code was
 written.
@@ -170,7 +170,7 @@ automatically as part of the same run.
   manually-verified per-molecule atom-index lists) - left for a follow-up
   pass rather than risking a subtly-wrong "golden" reference. The existing
   `usability_tests/dodecane/{input.dat,model.dat}` pair documented in
-  `docs/ai-port/MUSIC_NOTES.md` is a fully worked real-world example of this
+  `docs/ai-context/MUSIC_NOTES.md` is a fully worked real-world example of this
   run type and a good template if/when this is picked up.
 - No attempt was made to reproduce exact published SANS data (the
   `usability_tests/{SDS,C16TAB}` experimental comparison cases) - that's a

@@ -89,7 +89,7 @@ Layer  'Processing'
 
   # No setBeadWeights() called anywhere - CGNeutronSQModule auto-builds BeadWeights from CGGR01's
   # BeadType definitions and the actual simulated bead populations (see
-  # docs/ai-port/DECISION_LOG.md keyword-wiring entry).
+  # docs/ai-context/DECISION_LOG.md keyword-wiring entry).
   Module  CGNeutronSQ  'CGNeutronSQ01'
     SourceCGSQ  'CGSQ01'
   EndModule

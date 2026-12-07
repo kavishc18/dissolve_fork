@@ -1,6 +1,6 @@
 # Migration Design — Coarse-Grained Scattering for Dissolve (Phase 2)
 
-> Builds directly on `docs/ai-port/GAP_ANALYSIS.md` (read that first — this
+> Builds directly on `docs/ai-context/GAP_ANALYSIS.md` (read that first — this
 > document assumes its Option C decision and doesn't re-derive it). Local
 > working notes, grounded in source reads cited in `MUSIC_NOTES.md` /
 > `DISSOLVE_NOTES.md` / `GAP_ANALYSIS.md`.
@@ -67,7 +67,7 @@ Each increment is independently testable against `tests/music-reference/`
 | 2 | `CGGRModule` (bead positions via `SpeciesSite`, bead-bead g(r)) | **Done.** MuSSIC's `CG-unweighted-*.gr` — matches to ~1e-29 (floating-point noise floor). R3 spike resolved: `GRModule`'s internals are hard-wired to `Configuration::atoms()`/`CellArray` (real-atom machinery), not reusable; built as a parallel, simple-double-loop implementation (no cell-list acceleration — bead counts expected far smaller than atom counts). See DECISION_LOG.md. |
 | 3 | `Functions1D::UniformSphere` + `CGSQModule` (bead-bead S(Q), **no** form factor) | **Done**, with one correction to the original plan: MuSSIC's form factor is applied only at the *weighted* stage (`neutronsq_cg.F`), never to unweighted `.sq` — applying it in `CGSQModule` would be scientifically wrong and would fail validation against the stated reference files. `UniformSphere` added to `Functions1D` as prep work for Increment 4 only. `CGSQModule` matches MuSSIC closely (RMSE 2-13e-3 depending on partial — tolerance deliberately not uniform across pairs, see DECISION_LOG.md). |
 | 4 | `CGNeutronSQModule` using `BeadWeights` | **Done — headline target met.** Matches MuSSIC's `*-CG-weighted-total.sq` (`F_CG(Q)`) to RMSE 3.3e-3 (well under 1% of its own ~0.43-1.26 range). Required extending `BeadType`/`BeadWeights` with a self/single-bead scattering term that has no atomistic-`NeutronSQ` equivalent — derived by reading `neutronsq_cg.F` directly line-by-line (not inferred), confirmed correct by hand-matching MuSSIC's own diagnostic "self-scattering" output column to 11 significant figures before writing any module code. Validated with `form_factor: no_FF` (point beads) and no broadening/window, isolating the weighting formula from the two already-known, separately-deferred convention mismatches (Gaussian parameterisation, Lorch0 — see Increment 3 row and R7). |
-| 5 (stretch) | On-the-fly atomistic→CG mapping (MuSSIC's `compare_CG_atomistic` convenience) | — |
+| 5 (stretch) | On-the-fly atomistic→CG mapping (MuSSIC's `compare_CG_atomistic` convenience) | **Done — required zero new module code.** Validated against a dedicated multi-atom-per-bead MuSSIC `compare_CG_atomistic` reference run. `CGGRModule`/`CGSQModule`/`CGNeutronSQModule` worked unchanged once fed a multi-atom `SpeciesSite` (3 and 6 real atoms per bead) instead of a single-atom one — confirming the Option C architecture bet (`GAP_ANALYSIS.md`) paid off further than originally scoped: `SpeciesSite`'s native multi-atom averaging *is* on-the-fly CG mapping. g(r) matches to ~1e-15 (exact), S(Q) to 3.6e-3, weighted total to 2.4e-3. |
 | 6 (stretch, cut first if time-constrained) | GUI widgets for the new modules, matching the convention every existing scattering module follows (DISSOLVE_NOTES §1 step 5) | — |
 
 ## 3. Validation plan

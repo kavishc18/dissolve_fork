@@ -21,7 +21,7 @@ class IsotopeSample;
 // (src/classes/neutronWeights.h) but materially simpler: bead effective scattering lengths are
 // precomputed per BeadType (see BeadType::calculateEffectiveScatteringLength), so this class only
 // needs to combine them with bead-type concentrations into the Faber-Ziman-style pair weight
-// c_i*c_j*b_i*b_j*(2-delta_ij) (c.f. MuSSIC's weight1(i,j), docs/ai-port/MUSIC_NOTES.md section 1).
+// c_i*c_j*b_i*b_j*(2-delta_ij) (c.f. MuSSIC's weight1(i,j), docs/ai-context/MUSIC_NOTES.md section 1).
 class BeadWeights
 {
     public:
@@ -50,7 +50,7 @@ class BeadWeights
     std::vector<std::string> beadTypeNames() const;
     // Return the concentration-weighted average number of atoms per bead (stands in for Soper's
     // N_A normalisation in MuSSIC's CG cross-section formula - see
-    // docs/ai-port/MUSIC_NOTES.md section 1 "CG physics", avg_noa_bead in neutronsq_cg.F)
+    // docs/ai-context/MUSIC_NOTES.md section 1 "CG physics", avg_noa_bead in neutronsq_cg.F)
     double averageAtomsPerBead() const;
 
     /*
@@ -73,7 +73,7 @@ class BeadWeights
      *
      * Recomputes each bead type's effective scattering length and self-scattering weight for the
      * supplied isotope sample (isotope-mixing fractions + exchangeable-atom pooling,
-     * neutronsq_cg.F:59-366 - see docs/ai-port/MUSIC_NOTES.md/DECISION_LOG.md Slice 8 entry), then
+     * neutronsq_cg.F:59-366 - see docs/ai-context/MUSIC_NOTES.md/DECISION_LOG.md Slice 8 entry), then
      * recalculates the pair-weighting matrix from the newly-recomputed effective lengths. Mutates
      * the constituent BeadType objects' effectiveScatteringLength_/selfScatteringWeight_ directly
      * (overwriting whatever calculateEffectiveScatteringLength()/calculateSelfScatteringWeight()
@@ -103,7 +103,7 @@ class BeadWeights
      * bead: rather than independently mixing every atom instance, it treats the Species population
      * as a binary mixture of wholly-"natural" and wholly-"labelled" molecules
      * (iso_fraction/deut_flag, initialize_cg.F:308-379, neutronsq_cg.F:406-533) - see
-     * docs/ai-port/DECISION_LOG.md Slice 9 entry. When no Species in the system has such a
+     * docs/ai-context/DECISION_LOG.md Slice 9 entry. When no Species in the system has such a
      * partially-labelled bead, this reduces exactly to the same temp(i)*temp(j) product already
      * used for unbound pairs (confirmed directly from source) - which is why
      * intramolecularWeights_ defaults to a copy of weights_ in calculateWeights()/

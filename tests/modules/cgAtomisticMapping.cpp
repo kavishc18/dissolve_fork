@@ -28,13 +28,13 @@ class CGAtomisticMappingTest : public ::testing::Test
 // The headline finding of this slice: CGGRModule, CGSQModule and
 // CGNeutronSQModule required ZERO code changes to support this case. They
 // were already built on top of Dissolve's existing SpeciesSite mechanism
-// (see docs/ai-port/GAP_ANALYSIS.md Option C), which natively computes the
+// (see docs/ai-context/GAP_ANALYSIS.md Option C), which natively computes the
 // (unweighted) average position of an arbitrary number of constituent atoms
 // every frame - exactly what "on-the-fly CG mapping" means. The only new
 // thing needed for this slice was a multi-atom Site definition and a real
 // atomistic trajectory to feed it (see
 // tests/data/dissolve/input/cgAtomisticMapping.txt) - not new module code.
-// See docs/ai-port/DECISION_LOG.md Slice 5 entry for the full writeup.
+// See docs/ai-context/DECISION_LOG.md Slice 5 entry for the full writeup.
 TEST_F(CGAtomisticMappingTest, DimerGasFromAtoms)
 {
     ASSERT_NO_THROW_VERBOSE(systemTest.setUp("dissolve/input/cgAtomisticMapping.txt"));

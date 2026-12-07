@@ -24,7 +24,7 @@
 // AtomType independently assigned a (natural, isotope) population-fraction split of it that must
 // sum to 1.0 (neutronsq_cg.F:113-121). Forcing this into Dissolve's more general per-Species
 // Isotopologue machinery would be a worse fit than representing MuSSIC's actual (narrower)
-// mechanism directly - see docs/ai-port/DECISION_LOG.md Slice 8 entry.
+// mechanism directly - see docs/ai-context/DECISION_LOG.md Slice 8 entry.
 class IsotopeSample
 {
     public:

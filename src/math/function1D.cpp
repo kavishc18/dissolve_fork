@@ -427,7 +427,7 @@ const std::map<Functions1D::Form, Function1DDefinition> &functions1D()
          * INPUT  0 = sigma (sphere radius)
          *
          * The normalised Fourier transform of a uniform-density sphere of radius sigma, as used
-         * for coarse-grained bead form factors (docs/ai-port/MUSIC_NOTES.md section 1 "CG
+         * for coarse-grained bead form factors (docs/ai-context/MUSIC_NOTES.md section 1 "CG
          * physics"; MuSSIC bead_size.F). x is taken to be Q. Evaluates to 1 in the x*sigma -> 0
          * limit (point-scatterer limit), matching the standard sinc-derived form factor.
          *
@@ -458,7 +458,7 @@ const std::map<Functions1D::Form, Function1DDefinition> &functions1D()
          * converted parameter - conflating two functions that happen to share
          * a common name but use different parameter conventions is exactly
          * the Lorch0 naming-collision mistake already found once in this
-         * project (docs/ai-port/DECISION_LOG.md #15); this Form exists
+         * project (docs/ai-context/DECISION_LOG.md #15); this Form exists
          * specifically to avoid repeating it. x is taken to be Q.
          *
          *          (     -1                        )

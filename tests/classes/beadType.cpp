@@ -10,7 +10,7 @@
 namespace UnitTest
 {
 
-// Hand-computed against MuSSIC's dodecane example (docs/ai-port/MUSIC_NOTES.md section 2,
+// Hand-computed against MuSSIC's dodecane example (docs/ai-context/MUSIC_NOTES.md section 2,
 // usability_tests/dodecane/{input.dat,model.dat}): bead type CE = 1x CT3 + 2x CT2, bead type
 // C3 = 3x CT2 + 6x HC, with per-atom-type coherent scattering lengths (fm) CT3 = 6.646,
 // CT2 = 6.646, HC = -3.739. No Fourier transform or module involved - pure arithmetic, so this

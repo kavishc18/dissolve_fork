@@ -19,9 +19,9 @@ class CGNeutronSQModuleTest : public ::testing::Test
 
 // Validates against a dedicated MuSSIC reference run with form_factor: no_FF, broadening: none,
 // and windowfn: none (tests/music-reference/cg_dimer_gas_noff_clean/ - generated specifically for
-// this slice, see docs/ai-port/DECISION_LOG.md) - this is the headline validation target for the
+// this slice, see docs/ai-context/DECISION_LOG.md) - this is the headline validation target for the
 // whole port: MuSSIC's weighted total F_CG(Q), the one CG output confirmed end-to-end functional
-// (docs/ai-port/MUSIC_NOTES.md D1 only affects the weighted-total *.gr files, not *.sq).
+// (docs/ai-context/MUSIC_NOTES.md D1 only affects the weighted-total *.gr files, not *.sq).
 //
 // Uses no_FF (point beads, no form factor) and no broadening/windowing deliberately, to isolate
 // the actual weighting formula - self/single-bead term + cross-bead term + avg_noa_bead
@@ -88,7 +88,7 @@ TEST_F(CGNeutronSQModuleTest, DimerGasNoFF)
 // BeadType keyword in the input file itself (tests/data/dissolve/input/
 // cgNeutronSQ-dimerGasKeywordWired.txt), and CGNeutronSQModule auto-builds its BeadWeights from
 // CGGR01's bead types plus the actual simulated populations (see
-// docs/ai-port/DECISION_LOG.md keyword-wiring entry and src/modules/cgNeutronSQ/process.cpp). If
+// docs/ai-context/DECISION_LOG.md keyword-wiring entry and src/modules/cgNeutronSQ/process.cpp). If
 // keyword wiring produces the same bead composition/scattering lengths as DimerGasNoFF's manually-
 // constructed objects, this must match the same real MuSSIC reference output to the same precision.
 TEST_F(CGNeutronSQModuleTest, DimerGasKeywordWired)
@@ -103,7 +103,7 @@ TEST_F(CGNeutronSQModuleTest, DimerGasKeywordWired)
         Error::ErrorType::RMSEError));
 }
 
-// Closes R7 (docs/ai-port/MIGRATION_DESIGN.md) - MuSSIC's "Lorch0" window (sinefFt.F) is NOT the
+// Closes R7 (docs/ai-context/MIGRATION_DESIGN.md) - MuSSIC's "Lorch0" window (sinefFt.F) is NOT the
 // same function as Dissolve's own pre-existing Lorch0 despite the shared name: MuSSIC's version
 // uses sin(x*sigma)/(x*sigma) with sigma COUPLED to the broadening step's own FWHM
 // (sigma = fwhm/(2*sqrt(2*ln2))), not a length scale derived from the data's x-range. Every other

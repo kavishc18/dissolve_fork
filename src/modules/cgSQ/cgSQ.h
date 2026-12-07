@@ -14,10 +14,10 @@ class CGGRModule;
 // CGSQ Module
 //
 // Fourier-transforms bead-bead g(r) (from a source CGGRModule) into unweighted bead-bead S(Q),
-// analogous to SQModule but for coarse-grained beads (docs/ai-port/MIGRATION_DESIGN.md
+// analogous to SQModule but for coarse-grained beads (docs/ai-context/MIGRATION_DESIGN.md
 // Increment 3).
 //
-// Deliberately does NOT apply any bead form factor here: per docs/ai-port/MUSIC_NOTES.md
+// Deliberately does NOT apply any bead form factor here: per docs/ai-context/MUSIC_NOTES.md
 // (section 1, "CG physics"), MuSSIC itself only applies the bead form factor FF(bead,Q) at the
 // *weighted* (NeutronSQ-equivalent) stage, not to the unweighted S(Q) - the reference data this
 // module validates against (CG-unweighted-*.sq) has no form factor baked in, so applying one

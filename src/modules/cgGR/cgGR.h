@@ -22,7 +22,7 @@ class SpeciesSite;
 //
 // Computes bead-bead radial distribution functions (full/bound/unbound) for coarse-grained
 // "bead" pseudo-particles, analogous to GRModule but keyed by bead-type name instead of
-// AtomType (see docs/ai-port/GAP_ANALYSIS.md and docs/ai-port/MIGRATION_DESIGN.md Increment 2).
+// AtomType (see docs/ai-context/GAP_ANALYSIS.md and docs/ai-context/MIGRATION_DESIGN.md Increment 2).
 //
 // Bead positions are obtained from the existing SpeciesSite/SiteSelector machinery (one
 // SpeciesSite per bead instance); bead-type identity is simply the defining SpeciesSite's own
@@ -39,7 +39,7 @@ class SpeciesSite;
 // parity with Dissolve's own GRModule, mirroring its exact combination convention
 // (GRModule::sumUnweightedGR()/effectiveDensity(): each Configuration's already-normalised g(r) is
 // density-weighted-averaged together, not raw histogram counts pooled - see
-// docs/ai-port/DECISION_LOG.md multi-config entry). "Configuration" accepts one or more names
+// docs/ai-context/DECISION_LOG.md multi-config entry). "Configuration" accepts one or more names
 // (ConfigurationVectorKeyword), so existing single-Configuration input files are unaffected.
 class CGGRModule : public Module
 {

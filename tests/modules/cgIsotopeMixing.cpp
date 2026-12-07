@@ -19,7 +19,7 @@ class CGIsotopeMixingTest : public ::testing::Test
 };
 
 // Slice 8 - isotope-mixed bead self-scattering + exchangeable-atom pooling (MuSSIC's "isotopologue
-// sample" / deu_step mechanism, neutronsq_cg.F:59-366 - see docs/ai-port/MUSIC_NOTES.md/
+// sample" / deu_step mechanism, neutronsq_cg.F:59-366 - see docs/ai-context/MUSIC_NOTES.md/
 // DECISION_LOG.md Slice 8 entry).
 //
 // Validates against a dedicated MuSSIC reference run on a "monomer gas" system (every molecule is

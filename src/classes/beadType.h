@@ -18,11 +18,11 @@ class IsotopeSample;
 // BeadType Definition
 //
 // Represents a coarse-grained "bead" pseudo-particle: a scattering centre that stands in for a
-// group of real atoms (c.f. MuSSIC's bead model, docs/ai-port/MUSIC_NOTES.md section 1 "CG
+// group of real atoms (c.f. MuSSIC's bead model, docs/ai-context/MUSIC_NOTES.md section 1 "CG
 // physics"). Unlike an AtomType, a BeadType has no single chemical element - its effective
 // scattering length is the isotope-aware sum of its constituent AtomTypes' scattering lengths,
 // and its physical extent is represented by an explicit radius + form factor rather than being a
-// point scatterer (see docs/ai-port/GAP_ANALYSIS.md, "the core tension").
+// point scatterer (see docs/ai-context/GAP_ANALYSIS.md, "the core tension").
 class BeadType
 {
     public:
@@ -69,7 +69,7 @@ class BeadType
     private:
     // Effective (isotope-aware) coherent scattering length of the bead, fm:
     // b = sum_i(count_i * b_i), mirroring MuSSIC's n_s(r) = sum_i[N_i^s b_i]
-    // (docs/ai-port/MUSIC_NOTES.md section 1), without the density-profile/form-factor part.
+    // (docs/ai-context/MUSIC_NOTES.md section 1), without the density-profile/form-factor part.
     double effectiveScatteringLength_{0.0};
 
     public:
@@ -92,7 +92,7 @@ class BeadType
     // Self/single-bead scattering weight: effectiveScatteringLength^2 - sum_i(count_i * b_i^2),
     // i.e. the within-bead (same-bead, cross-atom) scattering contribution that isn't captured by
     // any bead-bead pair partial. Mirrors MuSSIC's "weight(i)" before the concentration factor is
-    // applied (neutronsq_cg.F, confirmed against source directly - see docs/ai-port/DECISION_LOG.md
+    // applied (neutronsq_cg.F, confirmed against source directly - see docs/ai-context/DECISION_LOG.md
     // Slice 4 entry). Note: inputs must be in the same scattering-length convention Dissolve's own
     // NeutronWeights uses internally (raw fm value x0.1), not raw fm - confirmed empirically by
     // reproducing MuSSIC's own self-scattering output column exactly only after applying that
@@ -118,7 +118,7 @@ class BeadType
     // mix_flag/mix_int derivation (neutronsq_cg.F:199-222) exactly, including its "last matching
     // component wins" behaviour if more than one component were to qualify (a bead with two
     // different partially-mixed non-exchangeable atom types is not something MuSSIC itself handles
-    // correctly either - see docs/ai-port/DECISION_LOG.md Slice 8 entry).
+    // correctly either - see docs/ai-context/DECISION_LOG.md Slice 8 entry).
     std::optional<std::shared_ptr<AtomType>> findMixedComponent(const IsotopeSample &sample) const;
     // Return whether any constituent atom type is flagged exchangeable in the supplied sample
     // (MuSSIC's ex_cg(sample,beadtype), initialize_cg.F:317-325 - a simple OR over components)
@@ -163,7 +163,7 @@ class BeadType
      * Radius Derivation
      *
      * MuSSIC supports four ways to determine a bead's radius (bead_size.F, see
-     * docs/ai-port/MUSIC_NOTES.md section 1 and docs/ai-port/DECISION_LOG.md Slice 6 entry):
+     * docs/ai-context/MUSIC_NOTES.md section 1 and docs/ai-context/DECISION_LOG.md Slice 6 entry):
      * (1) a direct user-specified value (setRadius(), already supported since Slice 1);
      * (2) an "unbonded" heuristic (0.2 Angstroms x atoms-per-bead) with no documented physical
      *     justification found anywhere in MuSSIC's own documentation - implemented here for
@@ -174,10 +174,10 @@ class BeadType
      *     one is validatable against real MuSSIC output;
      * (4) half the average bonded bead-bead distance, for beads that are bonded to another bead
      *     type - MuSSIC's own implementation of this is a confirmed, never-populated-accumulator
-     *     bug (docs/ai-port/MUSIC_NOTES.md discrepancy D2), so there is no working MuSSIC
+     *     bug (docs/ai-context/MUSIC_NOTES.md discrepancy D2), so there is no working MuSSIC
      *     reference output to validate a ported version against; this implements the clearly
      *     intended physics instead of replicating the bug, and that difference is deliberate, not
-     *     an oversight (docs/ai-port/DECISION_LOG.md).
+     *     an oversight (docs/ai-context/DECISION_LOG.md).
      *
      * (3) and (4) require per-frame sample accumulation (they're trajectory statistics, not a
      * fixed composition-derived property like effectiveScatteringLength()), so unlike (1)/(2) they

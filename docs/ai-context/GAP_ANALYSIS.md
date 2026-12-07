@@ -1,7 +1,7 @@
 # Gap Analysis — MuSSIC capabilities vs. Dissolve (Phase 2)
 
-> Local working notes. Grounded in `docs/ai-port/MUSIC_NOTES.md` and
-> `docs/ai-port/DISSOLVE_NOTES.md` (Phase 1), plus targeted follow-up source
+> Local working notes. Grounded in `docs/ai-context/MUSIC_NOTES.md` and
+> `docs/ai-context/DISSOLVE_NOTES.md` (Phase 1), plus targeted follow-up source
 > reads done directly for this document (cited inline below) into
 > `src/classes/speciesSite.h`, `src/math/function1D.h`,
 > `src/classes/atomType.h`, `src/classes/neutronWeights.h`. No git history,
@@ -155,3 +155,14 @@ for the full findings). Two changes to the record above:
 No numeric validation tolerance was found anywhere in the documentation —
 `MIGRATION_DESIGN.md`'s plan to set tolerance empirically from early
 Increment results stands unchanged.
+
+## 6. Completeness audit (2026-12-06) — one inherited-from-Dissolve gap, not CG-specific
+
+A full re-read of the CG Fortran files plus a push-status check confirmed every CG feature
+below is either ported-and-validated or a deliberate, logged scope cut, with one addition not
+previously recorded anywhere: MuSSIC's `bin_type: log_linear` Q-axis binning option
+(`initialize_cg.F:105-124`) has no Dissolve equivalent — but this is because Dissolve's own
+`SQModule`/Fourier machinery has no such option either (confirmed by source search), so it's an
+inherited Dissolve architectural limitation, not something the CG port skipped. No action
+taken; logged here only so it isn't rediscovered as a surprise later. Full table and the
+mass-weighted-centroid loose end (see `DECISION_LOG.md` §20): tracked there.

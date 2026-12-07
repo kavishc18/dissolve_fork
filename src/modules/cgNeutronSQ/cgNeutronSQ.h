@@ -17,14 +17,14 @@ class CGSQModule;
 //
 // Applies neutron scattering weights to a source CGSQModule's unweighted bead-bead S(Q),
 // producing the weighted total F_CG(Q) - the headline validation target for the whole
-// AI-assisted MUSIC->Dissolve coarse-grained port (docs/ai-port/MIGRATION_DESIGN.md
+// AI-assisted MUSIC->Dissolve coarse-grained port (docs/ai-context/MIGRATION_DESIGN.md
 // Increment 4). Analogous to NeutronSQModule, but:
 //
 // - Uses BeadWeights (bead-pair cross term, c_i*c_j*b_i*b_j*(2-delta_ij)) instead of
 //   NeutronWeights, plus an extra per-bead-type "self/single-bead scattering" term
 //   (BeadType::selfScatteringWeight()) that atomistic NeutronSQ has no equivalent of - it
 //   accounts for scattering between the real atoms notionally inside a single bead, which
-//   isn't captured by any bead-bead pair partial. See docs/ai-port/DECISION_LOG.md Slice 4
+//   isn't captured by any bead-bead pair partial. See docs/ai-context/DECISION_LOG.md Slice 4
 //   entry for the full derivation, verified directly against MuSSIC's neutronsq_cg.F source.
 // - Applies each bead type's Q-dependent form factor (BeadType::formFactorAt()) to every
 //   term - this is where UniformSphere (added in Slice 3) and Gaussian actually get used;
@@ -37,7 +37,7 @@ class CGSQModule;
 // first runs, BeadWeights are auto-built from the source CGGRModule's BeadType keyword definitions
 // and the actual simulated bead-type populations (mirroring how Dissolve's own NeutronWeights
 // derives concentrations from real AtomType populations, not separate user input - see
-// docs/ai-port/DECISION_LOG.md keyword-wiring entry).
+// docs/ai-context/DECISION_LOG.md keyword-wiring entry).
 //
 // Isotope-mixing self-term/pooling (Slice 8) can also be requested entirely via keyword
 // (IsotopeSampleName/AlternateScatteringLength/IsotopeFraction below) - process() applies it
