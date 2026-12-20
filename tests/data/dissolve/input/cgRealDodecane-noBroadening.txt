@@ -1,0 +1,75 @@
+# Real coarse-grained trajectory check: CG dodecane (MuSSIC's usability_tests/dodecane model,
+# CE-C3-C3-CE, 1600 molecules, box 84.9147 A), 11 frames from a LAMMPS NVT run at 300 K.
+# Everything is set from this input file (BeadType keyword), no C++ set-up.
+
+Species 'Dodecane'
+  Atom    1    C     0.0    0.0    0.0   'XE'
+  Atom    2    O     3.9    0.0    0.0   'X3'
+  Atom    3    O     7.8    0.0    0.0   'X3'
+  Atom    4    C    11.7    0.0    0.0   'XE'
+  Bond  1  2  Harmonic  1000.0  3.9
+  Bond  2  3  Harmonic  1000.0  3.9
+  Bond  3  4  Harmonic  1000.0  3.9
+  # Element is only a placeholder that tells the two bead kinds apart (C = end bead, O = middle
+  # bead); scattering lengths come from the BeadType lines below, not from the element.
+  Site  'CE'
+    Dynamic
+    Element  C
+  EndSite
+  Site  'C3'
+    Dynamic
+    Element  O
+  EndSite
+EndSpecies
+
+PairPotentials
+  Range  15.000000
+  Delta  0.050000
+  ManualChargeSource  True
+  IncludeCoulomb  False
+  ForceChargeSource  True
+  Parameters  'XE'  C  0.0  LJGeometric  0.0  0.0
+  Parameters  'X3'  O  0.0  LJGeometric  0.0  0.0
+EndPairPotentials
+
+Configuration  'Bulk'
+  Generator
+    Box
+      Lengths  84.9147  84.9147  84.9147
+    EndBox
+    Add
+      Population  1600
+      Species  'Dodecane'
+      BoxAction  None
+    EndAdd
+  EndGenerator
+EndConfiguration
+
+Layer  'Processing'
+  Module  ImportTrajectory
+    Configuration  'Bulk'
+    Format  xyz  'cg-port/dodecane_real/CG_trajectory.xyz'
+    EndFormat
+  EndModule
+
+  Module  CGGR  'CGGR01'
+    Configuration  'Bulk'
+    BeadSites  Dodecane  'CE'  Dodecane  'C3'
+    BeadType  'CE'  1.63  Gaussian  CT3  6.646  1  CT2  6.646  2  HC  -3.739  7
+    BeadType  'C3'  1.57  Gaussian  CT2  6.646  3  HC  -3.739  6
+    Range  42.4
+    BinWidth  0.1
+  EndModule
+
+  Module  CGSQ  'CGSQ01'
+    SourceCGGR  'CGGR01'
+    QMin  0.14818833271649964
+    QMax  10.0
+    QDelta  0.02
+
+  EndModule
+
+  Module  CGNeutronSQ  'CGNeutronSQ01'
+    SourceCGSQ  'CGSQ01'
+  EndModule
+EndLayer

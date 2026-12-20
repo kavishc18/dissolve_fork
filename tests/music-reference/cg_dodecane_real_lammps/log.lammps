@@ -1,0 +1,234 @@
+LAMMPS (7 Feb 2024 - Update 1)
+OMP_NUM_THREADS environment is not set. Defaulting to 1 thread. (src/comm.cpp:98)
+  using 1 OpenMP thread(s) per MPI task
+# Coarse-grained dodecane (MuSSIC dodecane model: CE-C3-C3-CE), NVT Langevin MD at 300 K.
+# Generic CG force field (LJ beads + harmonic bonds/angles), not fitted to any target data:
+# the point is a physically realistic bonded CG liquid trajectory to feed MuSSIC and Dissolve.
+
+units           real
+atom_style      molecular
+boundary        p p p
+read_data       dodecane_cg.data
+Reading data file ...
+  orthogonal box = (0 0 0) to (84.9147 84.9147 84.9147)
+  1 by 1 by 1 MPI processor grid
+  reading atoms ...
+  6400 atoms
+  scanning bonds ...
+  1 = max bonds/atom
+  scanning angles ...
+  1 = max angles/atom
+  reading bonds ...
+  4800 bonds
+  reading angles ...
+  3200 angles
+Finding 1-2 1-3 1-4 neighbors ...
+  special bond factors lj:    0        0        0       
+  special bond factors coul:  0        0        0       
+     2 = max # of 1-2 neighbors
+     1 = max # of 1-3 neighbors
+     2 = max # of 1-4 neighbors
+     3 = max # of special neighbors
+  special bonds CPU = 0.005 seconds
+  read_data CPU = 0.036 seconds
+
+bond_style      harmonic
+bond_coeff      1 10.0 3.9
+angle_style     harmonic
+angle_coeff     1 3.0 155.0
+special_bonds   lj 0.0 0.0 1.0
+Finding 1-2 1-3 1-4 neighbors ...
+  special bond factors lj:    0        0        1       
+  special bond factors coul:  0        0        0       
+     2 = max # of 1-2 neighbors
+     1 = max # of 1-3 neighbors
+     2 = max # of 1-4 neighbors
+     3 = max # of special neighbors
+  special bonds CPU = 0.001 seconds
+
+# --- Stage 1: soft push-off to remove overlaps from the lattice start
+pair_style      soft 4.3
+pair_coeff      * * 0.0
+variable        prefactor equal ramp(0,60)
+fix             push all adapt 1 pair soft a * * v_prefactor
+velocity        all create 300.0 4928459 mom yes rot yes dist gaussian
+fix             lang all langevin 300.0 300.0 100.0 48279
+fix             integ all nve/limit 0.1
+timestep        2.0
+thermo          2000
+run             6000
+Generated 0 of 1 mixed pair_coeff terms from geometric mixing rule
+WARNING: Communication cutoff 6.3 is shorter than a bond length based estimate of 7.85. This may lead to errors. (src/comm.cpp:723)
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 6.3
+  ghost atom cutoff = 6.3
+  binsize = 3.15, bins = 27 27 27
+  1 neighbor lists, perpetual/occasional/extra = 1 0 0
+  (1) pair soft, perpetual
+      attributes: half, newton on
+      pair build: half/bin/newton
+      stencil: half/bin/3d
+      bin: standard
+WARNING: Communication cutoff 6.3 is shorter than a bond length based estimate of 7.85. This may lead to errors. (src/comm.cpp:723)
+WARNING: Inconsistent image flags (src/domain.cpp:814)
+Per MPI rank memory allocation (min/avg/max) = 6.815 | 6.815 | 6.815 Mbytes
+   Step          Temp          E_pair         E_mol          TotEng         Press     
+         0   300            0              1827.7022      7549.9633      427.22037    
+      2000   298.86388      1113.1998      2485.9006      9299.6907      1597.9828    
+      4000   297.22043      802.56771      2517.6199      8989.4305      1663.6514    
+      6000   293.88406      684.37268      2525.6082      8815.5853      1754.9457    
+Loop time of 4.97812 on 1 procs for 6000 steps with 6400 atoms
+
+Performance: 208.271 ns/day, 0.115 hours/ns, 1205.273 timesteps/s, 7.714 Matom-step/s
+97.9% CPU use with 1 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 1.4407     | 1.4407     | 1.4407     |   0.0 | 28.94
+Bond    | 1.1061     | 1.1061     | 1.1061     |   0.0 | 22.22
+Neigh   | 0.37683    | 0.37683    | 0.37683    |   0.0 |  7.57
+Comm    | 0.099661   | 0.099661   | 0.099661   |   0.0 |  2.00
+Output  | 0.00010447 | 0.00010447 | 0.00010447 |   0.0 |  0.00
+Modify  | 1.8495     | 1.8495     | 1.8495     |   0.0 | 37.15
+Other   |            | 0.1052     |            |       |  2.11
+
+Nlocal:           6400 ave        6400 max        6400 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Nghost:           3315 ave        3315 max        3315 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Neighs:          27597 ave       27597 max       27597 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+
+Total # of neighbors = 27597
+Ave neighs/atom = 4.3120313
+Ave special neighs/atom = 3
+Neighbor list builds = 106
+Dangerous builds = 0
+unfix           push
+unfix           integ
+
+# --- Stage 2: real CG force field, equilibration
+pair_style      lj/cut 12.0
+pair_coeff      * * 0.5 4.3
+pair_modify     shift yes
+neighbor        2.0 bin
+neigh_modify    every 1 delay 0 check yes
+unfix           lang
+fix             lang all langevin 300.0 300.0 1000.0 91231
+fix             integ all nve
+timestep        10.0
+thermo_style    custom step temp pe ebond eangle press
+thermo          2000
+run             30000
+Generated 0 of 1 mixed pair_coeff terms from geometric mixing rule
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 14
+  ghost atom cutoff = 14
+  binsize = 7, bins = 13 13 13
+  1 neighbor lists, perpetual/occasional/extra = 1 0 0
+  (1) pair lj/cut, perpetual
+      attributes: half, newton on
+      pair build: half/bin/newton
+      stencil: half/bin/3d
+      bin: standard
+WARNING: Inconsistent image flags (src/domain.cpp:814)
+Per MPI rank memory allocation (min/avg/max) = 8.136 | 8.136 | 8.136 Mbytes
+   Step          Temp          PotEng         E_bond        E_angle         Press     
+      6000   293.88406     -9624.0095      1467.4462      1058.162       1186.5025    
+      8000   299.55979     -11733.441      1418.908       925.64814     -195.72099    
+     10000   297.69748     -11666.795      1482.2354      903.68752     -63.929737    
+     12000   305.07924     -11665.82       1446.6097      848.01837     -63.78454     
+     14000   305.41994     -11560.219      1462.4635      927.75327     -39.124231    
+     16000   306.18791     -11661.77       1455.1473      886.12597      0.28571033   
+     18000   301.93912     -11574.847      1491.7375      892.29522     -125.52573    
+     20000   304.67049     -11714.149      1452.7597      887.93113     -72.008556    
+     22000   300.14086     -11654.614      1433.4741      910.83696     -85.117258    
+     24000   304.96357     -11598.17       1499.1562      905.87702     -60.587558    
+     26000   304.00631     -11555.711      1458.6929      941.97908     -40.285959    
+     28000   304.8659      -11665.51       1468.8923      869.31556     -39.281732    
+     30000   292.87116     -11642.178      1480.0117      878.31342     -124.98596    
+     32000   300.53837     -11694.768      1458.9246      910.94958     -106.98485    
+     34000   305.95987     -11576.081      1439.0037      935.52537      2.3127485    
+     36000   303.14622     -11638.737      1465.5177      893.98635     -45.393822    
+Loop time of 173.368 on 1 procs for 30000 steps with 6400 atoms
+
+Performance: 149.509 ns/day, 0.161 hours/ns, 173.042 timesteps/s, 1.107 Matom-step/s
+97.8% CPU use with 1 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 113.75     | 113.75     | 113.75     |   0.0 | 65.61
+Bond    | 6.4734     | 6.4734     | 6.4734     |   0.0 |  3.73
+Neigh   | 40.772     | 40.772     | 40.772     |   0.0 | 23.52
+Comm    | 1.8491     | 1.8491     | 1.8491     |   0.0 |  1.07
+Output  | 0.0006073  | 0.0006073  | 0.0006073  |   0.0 |  0.00
+Modify  | 9.5        | 9.5        | 9.5        |   0.0 |  5.48
+Other   |            | 1.025      |            |       |  0.59
+
+Nlocal:           6400 ave        6400 max        6400 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Nghost:           8599 ave        8599 max        8599 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Neighs:         373062 ave      373062 max      373062 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+
+Total # of neighbors = 373062
+Ave neighs/atom = 58.290937
+Ave special neighs/atom = 3
+Neighbor list builds = 2995
+Dangerous builds = 0
+
+# --- Stage 3: production, 10 frames 20 ps apart, unwrapped-free (wrapped) coordinates
+dump            traj all custom 2000 traj.lammpstrj id mol type x y z
+dump_modify     traj sort id
+run             20000
+Generated 0 of 1 mixed pair_coeff terms from geometric mixing rule
+WARNING: Inconsistent image flags (src/domain.cpp:814)
+Per MPI rank memory allocation (min/avg/max) = 8.138 | 8.138 | 8.138 Mbytes
+   Step          Temp          PotEng         E_bond        E_angle         Press     
+     36000   303.14622     -11638.737      1465.5177      893.98635     -45.393822    
+     38000   299.62969     -11674.858      1429.5551      890.72889     -85.408788    
+     40000   293.91989     -11660.607      1447.8708      890.39573     -77.378513    
+     42000   302.05504     -11593.146      1472.6563      896.62739     -104.21702    
+     44000   303.77736     -11591.19       1488.1374      864.5921       46.18536     
+     46000   295.59506     -11608.532      1491.0575      878.77769     -29.293698    
+     48000   301.29434     -11765.785      1408.3448      882.89794     -144.23623    
+     50000   293.19013     -11588.908      1432.0492      889.3377      -40.860244    
+     52000   303.97956     -11577.084      1423.942       904.55322     -63.063584    
+     54000   298.77536     -11586.682      1464.1815      910.20812     -58.67791     
+     56000   301.56135     -11603.306      1444.583       910.45173     -37.280482    
+Loop time of 114.756 on 1 procs for 20000 steps with 6400 atoms
+
+Performance: 150.580 ns/day, 0.159 hours/ns, 174.282 timesteps/s, 1.115 Matom-step/s
+96.1% CPU use with 1 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 75.099     | 75.099     | 75.099     |   0.0 | 65.44
+Bond    | 4.3202     | 4.3202     | 4.3202     |   0.0 |  3.76
+Neigh   | 27.059     | 27.059     | 27.059     |   0.0 | 23.58
+Comm    | 1.2155     | 1.2155     | 1.2155     |   0.0 |  1.06
+Output  | 0.052988   | 0.052988   | 0.052988   |   0.0 |  0.05
+Modify  | 6.3122     | 6.3122     | 6.3122     |   0.0 |  5.50
+Other   |            | 0.6975     |            |       |  0.61
+
+Nlocal:           6400 ave        6400 max        6400 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Nghost:           8606 ave        8606 max        8606 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Neighs:         373147 ave      373147 max      373147 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+
+Total # of neighbors = 373147
+Ave neighs/atom = 58.304219
+Ave special neighs/atom = 3
+Neighbor list builds = 2000
+Dangerous builds = 0
+Total wall time: 0:04:53
